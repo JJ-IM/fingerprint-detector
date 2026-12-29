@@ -25,8 +25,8 @@ function isValidIP(ip: string): boolean {
     return true;
   }
 
-  // IPv6 간단 검증
-  if (ip.includes(":")) {
+  // IPv6 간단 검증 (/ip/2001:db8::1 같은 하위 경로는 제외)
+  if (ip.includes(":") && !ip.includes("/")) {
     return true;
   }
 
@@ -52,11 +52,6 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // /fingerprint 경로는 그대로 통과 (핑거프린트 페이지)
-  if (pathname === "/fingerprint") {
-    return NextResponse.next();
-  }
-
   // curl 요청인 경우
   if (isCurlRequest(request)) {
     // 루트 요청: /api/cli로 리라이트
@@ -78,10 +73,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/fingerprint", request.url));
   }
 
-  // 그 외 IP 형식 경로로 브라우저 접근 시 fingerprint로 리다이렉트
+  // 브라우저로 /IP주소에 접속하면 그 IP의 조회 페이지로 리다이렉트
   const ipCandidate = pathname.slice(1);
   if (isValidIP(ipCandidate)) {
-    return NextResponse.redirect(new URL("/fingerprint", request.url));
+    return NextResponse.redirect(new URL(`/ip/${ipCandidate}`, request.url));
   }
 
   return NextResponse.next();
