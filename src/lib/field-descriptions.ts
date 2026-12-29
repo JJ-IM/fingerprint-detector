@@ -11,7 +11,7 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   appVersion: "브라우저의 버전 정보입니다.",
   platform: "운영체제 플랫폼을 나타냅니다 (Win32, MacIntel 등).",
   vendor: "브라우저 제조사 또는 WebGL 벤더 정보입니다.",
-  vendorSub: "브라우저 벤더의 부가 정보입니다.",
+  vendorSub: "브라우저 벤더의 부가 정보입니다. 항상 비어 있는 것이 정상입니다.",
   product: "브라우저 엔진 이름입니다. 보통 'Gecko'입니다.",
   productSub: "브라우저 엔진의 빌드 번호입니다.",
   language: "브라우저의 기본 언어 설정입니다.",
@@ -19,10 +19,10 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   onLine: "현재 인터넷 연결 상태입니다.",
   cookieEnabled:
     "쿠키 허용 여부입니다. false면 세션 관리가 불가능할 수 있습니다.",
-  doNotTrack: "추적 거부(DNT) 설정 상태입니다.",
+  doNotTrack: "추적 거부(DNT) 설정 상태입니다. 설정하지 않으면 비어 있습니다.",
   hardwareConcurrency:
     "CPU의 논리 코어 수입니다. 기기 성능을 추정하는 데 사용됩니다.",
-  deviceMemory: "기기의 RAM 용량(GB)입니다. 대략적인 값만 제공됩니다.",
+  deviceMemory: "기기의 RAM 용량(GB)입니다. 브라우저가 반올림하고 상한을 두므로 실제보다 작을 수 있습니다.",
   maxTouchPoints: "터치스크린 지원 포인트 수입니다. 0이면 터치 미지원입니다.",
   webdriver:
     "자동화 도구(Selenium 등) 사용 여부입니다. true면 봇으로 의심됩니다.",
@@ -56,7 +56,7 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   // ============================================
   // Hardware 정보
   // ============================================
-  batteryLevel: "배터리 잔량(%)입니다. 데스크톱에서는 보통 100%입니다.",
+  batteryLevel: "배터리 잔량(%)입니다. 배터리가 없는 기기는 100%로 표시됩니다.",
   batteryCharging: "충전 중 여부입니다.",
   batteryChargingTime: "완전 충전까지 남은 시간(초)입니다.",
   batteryDischargingTime: "배터리 소진까지 남은 시간(초)입니다.",
@@ -107,14 +107,15 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   // ============================================
   // Canvas 정보
   // ============================================
-  hash: "Canvas 또는 Audio 렌더링 결과의 해시값입니다. 고유 식별자로 사용됩니다.",
+  hash: "Canvas 또는 Audio 렌더링 결과의 해시값입니다. 기기를 구분하는 데 쓰입니다.",
   dataURLLength: "Canvas 데이터 URL의 길이입니다.",
   dataURLPrefix: "Canvas 데이터 URL의 앞부분입니다.",
 
   // ============================================
   // Audio 정보
   // ============================================
-  audioHash: "오디오 컨텍스트의 고유 해시값입니다.",
+  audioHash: "소리를 내지 않고 만든 파형의 일부(표본 500개)를 SHA-256으로 해시한 값입니다.",
+  audioSum: "같은 표본의 절댓값을 더한 값입니다. 환경마다 소수점 아래가 조금씩 다릅니다.",
   sampleRate: "오디오 샘플 레이트(Hz)입니다.",
   channelCount: "오디오 출력 채널 수입니다.",
   maxChannelCount: "최대 오디오 출력 채널 수입니다.",
@@ -158,8 +159,6 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   downlink: "다운로드 대역폭(Mbps)입니다.",
   rtt: "네트워크 왕복 시간(ms)입니다.",
   saveData: "데이터 절약 모드 활성화 여부입니다.",
-  webrtcLocalIPs: "WebRTC로 노출될 수 있는 로컬 IP 주소입니다.",
-  webrtcPublicIP: "WebRTC로 노출될 수 있는 공인 IP 주소입니다.",
   webRTCEnabled: "WebRTC 지원 여부입니다.",
   webSocketEnabled: "WebSocket 지원 여부입니다.",
   beaconEnabled: "Beacon API 지원 여부입니다.",
@@ -228,11 +227,11 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   performanceNow: "고정밀 타이머 값입니다.",
   navigationStart: "페이지 탐색 시작 시간입니다.",
   domContentLoaded: "DOM 로드 완료까지 걸린 시간(ms)입니다.",
-  loadComplete: "페이지 완전 로드까지 걸린 시간(ms)입니다.",
+  loadComplete: "페이지 완전 로드까지 걸린 시간(ms)입니다. 수집 시점에 로딩 중이면 비어 있습니다.",
   locale: "시스템 로케일 설정입니다.",
   dateFormat: "날짜 형식 예시입니다.",
   numberFormat: "숫자 형식 예시입니다.",
-  timerPrecision: "타이머 정밀도입니다. 지문 방지 기능이 있으면 낮아집니다.",
+  timerPrecision: "시계가 움직이는 최소 간격(ms)입니다. 지문 방지 기능이 있으면 커지거나 측정되지 않습니다.",
 
   // ============================================
   // Media 정보
@@ -255,11 +254,11 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   architecture: "CPU 아키텍처(x86, arm 등)입니다.",
   bitness: "시스템 비트 수(32, 64)입니다.",
   fullVersionList: "브라우저 전체 버전 목록입니다.",
-  model: "기기 모델명입니다.",
+  model: "기기 모델명입니다. 데스크톱에서는 비어 있는 것이 정상입니다.",
   platformVersion: "운영체제 버전입니다.",
   uaFullVersion: "User-Agent 전체 버전입니다.",
   wow64: "64비트 Windows에서 32비트 앱 실행 여부입니다.",
-  formFactor: "기기 폼 팩터(Desktop, Mobile 등)입니다.",
+  formFactors: "기기 폼 팩터(Desktop, Mobile 등)입니다.",
   highEntropyValues: "고엔트로피 값 접근 가능 여부입니다.",
   prefersColorScheme: "선호하는 색상 모드(다크/라이트)입니다.",
   prefersReducedMotion: "애니메이션 감소 선호 여부입니다.",
@@ -273,27 +272,6 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   webgl2: "WebGL 2.0 API 지원 여부입니다.",
 };
 
-// 의심스러운 값에 대한 경고 메시지
-export const SUSPICIOUS_WARNINGS: Record<string, string> = {
-  webdriver:
-    "자동화 도구(Selenium, Puppeteer 등)가 감지되었습니다. 봇으로 판단될 수 있습니다.",
-  headless: "헤드리스 브라우저가 감지되었습니다. 자동화 환경으로 의심됩니다.",
-  phantom: "PhantomJS가 감지되었습니다. 오래된 자동화 도구입니다.",
-  selenium: "Selenium WebDriver가 감지되었습니다.",
-  puppeteer: "Puppeteer가 감지되었습니다.",
-  playwright: "Playwright가 감지되었습니다.",
-};
-
-// 누락된 값에 대한 경고 메시지
-export const MISSING_WARNINGS: Record<string, string> = {
-  userAgent: "User-Agent가 누락되었습니다. 브라우저 식별이 불가능합니다.",
-  language: "언어 설정이 누락되었습니다.",
-  timezone: "타임존 정보가 누락되었습니다.",
-  canvas:
-    "Canvas 지문을 수집할 수 없습니다. 개인정보 보호 설정이 적용된 것 같습니다.",
-  webgl: "WebGL 정보를 수집할 수 없습니다.",
-};
-
 // Stats 카드 설명
 export const STATS_DESCRIPTIONS: Record<string, string> = {
   score:
@@ -303,8 +281,4 @@ export const STATS_DESCRIPTIONS: Record<string, string> = {
   missing:
     "브라우저 설정이나 개인정보 보호 기능으로 인해 수집되지 않은 항목 수입니다.",
   total: "수집 시도한 총 데이터 항목 수입니다.",
-  entropy:
-    "수집된 데이터의 엔트로피(정보량)입니다. 높을수록 더 고유한 지문입니다.",
-  uniqueness:
-    "이 지문의 고유성 추정치입니다. 높을수록 다른 사용자와 구별되기 쉽습니다.",
 };

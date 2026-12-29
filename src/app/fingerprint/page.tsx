@@ -9,14 +9,13 @@ import {
   STATS_DESCRIPTIONS,
 } from "@/lib/field-descriptions";
 import {
-  calculateEntropy,
-  calculateUniqueness,
   countProperties,
   analyzeDataQuality,
   formatLabel,
   formatValue,
   checkSuspicious,
   checkMissing,
+  searchableText,
 } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -38,11 +37,11 @@ import {
 } from "@/components/ui/dialog";
 import IPInfoCard from "@/components/ip/IPInfoCard";
 import BrowserSummaryCard from "@/components/summary/BrowserSummaryCard";
-import FingerprintScoreCard from "@/components/score/FingerprintScoreCard";
-import LieDetectionCard from "@/components/score/LieDetectionCard";
+import ExposureCard from "@/components/score/ExposureCard";
+import ChecksCard from "@/components/score/ChecksCard";
 import {
-  EnhancedFingerprintCollector,
-  EnhancedFingerprintResult,
+  collectFingerprint as runCollection,
+  type EnhancedFingerprintResult,
 } from "@/lib/fingerprint-enhanced";
 
 interface DataItemDetail {
@@ -57,7 +56,7 @@ interface CanvasImageItem {
   name: string;
   description: string;
   image: string;
-  hash: string;
+  hash: string | null;
 }
 
 export default function Home() {
@@ -76,13 +75,11 @@ export default function Home() {
 
   useEffect(() => {
     const collectFingerprint = async () => {
-      // 향상된 수집기 사용 (FingerprintJS + Lie Detection 통합)
-      const enhancedCollector = new EnhancedFingerprintCollector();
-      const result = await enhancedCollector.collect();
+      const result = await runCollection();
 
       // 기존 fingerprint 데이터 설정
       setFingerprint(result.raw);
-      // 향상된 결과 설정 (점수, 거짓 탐지 포함)
+      // 점검 결과 포함
       setEnhancedResult(result);
 
       if (result.raw) {
@@ -90,7 +87,7 @@ export default function Home() {
       }
 
       // 통합 해시 사용
-      setHash(result.combinedHash);
+      setHash(result.combinedHash ?? "HTTPS 연결에서만 계산할 수 있습니다");
       setLoading(false);
     };
 
@@ -148,14 +145,14 @@ export default function Home() {
     Object.entries(fingerprint).forEach(([category, data]) => {
       Object.entries(data).forEach(([key, value]) => {
         const keyMatch = key.toLowerCase().includes(query);
-        const valueMatch = String(value).toLowerCase().includes(query);
+        const valueMatch = searchableText(value).includes(query);
         if (keyMatch || valueMatch) {
           results.push({
             category,
             key,
             value,
             isSuspicious: checkSuspicious(key, value),
-            isMissing: checkMissing(value),
+            isMissing: checkMissing(key, value),
           });
         }
       });
@@ -366,9 +363,9 @@ export default function Home() {
                 </TooltipTrigger>
                 <TooltipContent side="bottom" className="max-w-xs">
                   <p className="text-xs">
-                    SHA-256은 수집된 모든 핑거프린트 데이터를 암호화하여 생성한
-                    고유 해시값입니다. 같은 브라우저/기기 설정에서는 동일한
-                    해시가 생성됩니다.
+                    Canvas, 그래픽 카드, 오디오, 글꼴, 화면 크기, 언어, 시간대 등
+                    핵심 값 12개를 묶어 만든 해시입니다. 값이 그대로면 해시도
+                    같습니다.
                   </p>
                 </TooltipContent>
               </Tooltip>
@@ -529,25 +526,22 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Score & Lie Detection Section */}
+            {/* Exposure & Checks Section */}
             {enhancedResult && (
               <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 lg:pb-6">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-                  <FingerprintScoreCard
-                    score={enhancedResult.score}
-                    visitorId={enhancedResult.fingerprintjs.visitorId}
-                    confidence={enhancedResult.fingerprintjs.confidence}
+                  <ExposureCard
+                    fingerprint={enhancedResult.raw}
+                    visitorId={enhancedResult.fingerprintjs?.visitorId}
                   />
-                  <LieDetectionCard
-                    lieDetection={enhancedResult.lieDetection}
-                  />
+                  <ChecksCard checks={enhancedResult.checks} />
                 </div>
               </div>
             )}
 
             {/* Stats Cards */}
             <div className="w-full max-w-7xl mx-auto px-4 min-[500px]:px-6 lg:px-8 pb-4 lg:pb-6">
-              <div className="grid grid-cols-3 min-[500px]:grid-cols-3 lg:grid-cols-6 gap-1.5 min-[400px]:gap-2 min-[500px]:gap-3">
+              <div className="grid grid-cols-3 min-[500px]:grid-cols-4 gap-1.5 min-[400px]:gap-2 min-[500px]:gap-3">
                 {/* Quality Score - Special Card */}
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -720,74 +714,6 @@ export default function Home() {
                   </TooltipTrigger>
                   <TooltipContent className="max-w-xs">
                     <p className="text-xs">{STATS_DESCRIPTIONS.total}</p>
-                  </TooltipContent>
-                </Tooltip>
-
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Card className="cursor-help">
-                      <CardContent className="p-1.5 min-[400px]:p-2 min-[500px]:p-3 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <div className="text-lg min-[400px]:text-xl min-[500px]:text-2xl font-bold text-primary">
-                            {fingerprint ? calculateEntropy(fingerprint) : 0}
-                          </div>
-                          <svg
-                            className="w-3.5 h-3.5 text-muted-foreground opacity-50"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                          </svg>
-                        </div>
-                        <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">
-                          엔트로피
-                        </p>
-                      </CardContent>
-                    </Card>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-xs">
-                    <p className="text-xs">{STATS_DESCRIPTIONS.entropy}</p>
-                  </TooltipContent>
-                </Tooltip>
-
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Card className="cursor-help">
-                      <CardContent className="p-1.5 min-[400px]:p-2 min-[500px]:p-3 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <div className="text-lg min-[400px]:text-xl min-[500px]:text-2xl font-bold text-primary">
-                            {fingerprint
-                              ? calculateUniqueness(fingerprint)
-                              : "0%"}
-                          </div>
-                          <svg
-                            className="w-3.5 h-3.5 text-muted-foreground opacity-50"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                          </svg>
-                        </div>
-                        <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">
-                          고유성
-                        </p>
-                      </CardContent>
-                    </Card>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-xs">
-                    <p className="text-xs">{STATS_DESCRIPTIONS.uniqueness}</p>
                   </TooltipContent>
                 </Tooltip>
               </div>
@@ -1029,7 +955,7 @@ export default function Home() {
                                           {img.description}
                                         </p>
                                         <code className="text-[9px] text-neon/70 font-mono block truncate">
-                                          {img.hash.slice(0, 16)}...
+                                          {img.hash?.slice(0, 16) ?? "해시 없음"}
                                         </code>
                                       </div>
                                       <div className="absolute inset-0 bg-neon/5 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
@@ -1075,7 +1001,7 @@ export default function Home() {
                                   key,
                                   value
                                 );
-                                const isMissing = checkMissing(value);
+                                const isMissing = checkMissing(key, value);
                                 const displayValue = formatValue(value);
                                 const description = FIELD_DESCRIPTIONS[key];
 
