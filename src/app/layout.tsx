@@ -1,43 +1,41 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { JetBrains_Mono } from "next/font/google";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const valuesFont = JetBrains_Mono({
+  variable: "--font-values",
   subsets: ["latin"],
 });
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ebefe9" },
+    { media: "(prefers-color-scheme: dark)", color: "#111513" },
+  ],
 };
 
 export const metadata: Metadata = {
-  title: "Browser Fingerprint Detector",
-  description: "브라우저 핑거프린트 및 IP 보안 분석 도구",
+  title: {
+    default: "Fingerprint Detector",
+    template: "%s | Fingerprint Detector",
+  },
+  description:
+    "브라우저 지문과 IP로 무엇이 드러나는지, 위변조나 자동화 흔적이 있는지 확인합니다.",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-        suppressHydrationWarning
-      >
-        {children}
-      </body>
+    <html lang="ko" className={valuesFont.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }

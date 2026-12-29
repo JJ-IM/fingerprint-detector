@@ -5,24 +5,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-// 국기 이모지 변환
-export function getFlagEmoji(countryCode: string): string {
-  if (!countryCode || countryCode.length !== 2) return "";
-  const codePoints = countryCode
-    .toUpperCase()
-    .split("")
-    .map((char) => 127397 + char.charCodeAt(0));
-  return String.fromCodePoint(...codePoints);
-}
-
-// 라벨 포맷팅
-export function formatLabel(label: string): string {
-  return label
-    .replace(/([A-Z])/g, " $1")
-    .replace(/^./, (str) => str.toUpperCase())
-    .trim();
-}
-
 /** WebGL이 돌려주는 Int32Array 같은 형식화 배열도 배열로 다룬다 */
 function toList(value: unknown): unknown[] | null {
   if (Array.isArray(value)) return value;
@@ -44,9 +26,9 @@ function formatEntry(entry: unknown): string {
 // 값 포맷팅
 export function formatValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "N/A";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return String(value);
   const list = toList(value);
-  if (list) return list.length === 0 ? "Empty" : list.map(formatEntry).join(", ");
+  if (list) return list.length === 0 ? "빈 목록" : list.map(formatEntry).join(", ");
   if (typeof value === "object") {
     return Object.entries(value)
       .map(([key, v]) => `${key}: ${formatValue(v)}`)
@@ -91,65 +73,4 @@ export function checkMissing(key: string, value: unknown): boolean {
   if (OFTEN_EMPTY.has(key)) return false;
   if (value === null || value === undefined || value === "") return true;
   return Array.isArray(value) && value.length === 0;
-}
-
-// 언어 포맷팅
-export function formatLanguages(languages: string[]): string {
-  if (!languages || languages.length === 0) return "N/A";
-  return languages.slice(0, 3).join(", ") + (languages.length > 3 ? "..." : "");
-}
-
-// 텍스트 자르기
-export function truncateText(text: string, maxLength: number): string {
-  if (!text) return "N/A";
-  if (text.length <= maxLength) return text;
-  return text.slice(0, maxLength) + "...";
-}
-
-// 속성 개수 카운트
-export function countProperties(obj: Record<string, unknown>): number {
-  let count = 0;
-
-  function countNested(o: unknown): void {
-    if (o && typeof o === "object" && !Array.isArray(o)) {
-      for (const value of Object.values(o)) {
-        count++;
-        countNested(value);
-      }
-    }
-  }
-
-  countNested(obj);
-  return count;
-}
-
-// 데이터 품질 분석
-export function analyzeDataQuality(data: Record<string, unknown>): {
-  suspicious: number;
-  missing: number;
-  total: number;
-  score: number;
-} {
-  let suspicious = 0;
-  let missing = 0;
-  let total = 0;
-
-  function analyze(obj: Record<string, unknown>): void {
-    for (const [key, value] of Object.entries(obj)) {
-      total++;
-      if (checkSuspicious(key, value)) suspicious++;
-      if (checkMissing(key, value)) missing++;
-
-      if (value && typeof value === "object" && !Array.isArray(value)) {
-        analyze(value as Record<string, unknown>);
-      }
-    }
-  }
-
-  analyze(data);
-
-  const issues = suspicious + missing;
-  const score = total > 0 ? Math.round(((total - issues) / total) * 100) : 0;
-
-  return { suspicious, missing, total, score };
 }

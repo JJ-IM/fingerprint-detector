@@ -12,7 +12,7 @@ export const CATEGORY_DESCRIPTIONS: Record<string, string> = {
   audio:
     "오디오 하드웨어와 소프트웨어 스택의 특성을 분석하여 생성된 고유 식별자입니다.",
   fonts:
-    "시스템에 설치된 폰트 목록을 확인합니다. 설치된 폰트의 조합은 사용자마다 다를 수 있습니다.",
+    "글자 폭을 재서 설치된 글꼴을 추정합니다. Linux는 없는 글꼴을 비슷한 글꼴로 대신하므로 설치된 것처럼 보일 수 있습니다.",
   plugins:
     "브라우저가 알려주는 플러그인 목록입니다. 최근 브라우저에서는 PDF 뷰어 유무만 나타냅니다.",
   storage:
@@ -30,7 +30,7 @@ export const CATEGORY_DESCRIPTIONS: Record<string, string> = {
 };
 
 export const CATEGORY_TITLES: Record<string, string> = {
-  navigator: "네비게이터 정보",
+  navigator: "브라우저 기본 정보",
   screen: "화면 정보",
   hardware: "하드웨어",
   webgl: "WebGL",

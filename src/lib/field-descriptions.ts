@@ -271,14 +271,3 @@ export const FIELD_DESCRIPTIONS: Record<string, string> = {
   webgl: "WebGL API 지원 여부입니다.",
   webgl2: "WebGL 2.0 API 지원 여부입니다.",
 };
-
-// Stats 카드 설명
-export const STATS_DESCRIPTIONS: Record<string, string> = {
-  score:
-    "수집된 데이터의 완벽도 점수입니다. 의심스러운 값이나 누락된 값이 많을수록 낮아집니다.",
-  suspicious:
-    "봇이나 자동화 도구의 특성을 나타내는 의심스러운 값이 감지된 항목 수입니다.",
-  missing:
-    "브라우저 설정이나 개인정보 보호 기능으로 인해 수집되지 않은 항목 수입니다.",
-  total: "수집 시도한 총 데이터 항목 수입니다.",
-};

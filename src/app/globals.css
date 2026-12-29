@@ -1,367 +1,148 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system,
+    BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic",
+    "Noto Sans KR", "Noto Sans CJK KR", sans-serif;
+  --font-mono: var(--font-values), ui-monospace, "Apple SD Gothic Neo",
+    "Malgun Gothic", "Noto Sans KR", monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-card-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--flag);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--primary);
 
-  /* Custom Colors */
-  --color-cyber: var(--cyber);
-  --color-neon: var(--neon);
-  --color-safe: var(--safe);
-  --color-danger: var(--danger);
-  --color-warning: var(--warning);
+  --color-flag: var(--flag);
+  --color-flag-foreground: var(--flag-foreground);
+  --color-notice: var(--notice);
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
 }
 
-/* 미래지향적 그라데이션 테마 - 딥 퍼플 & 시안 */
+/* 지문 채취 카드의 옅은 녹회색 종이와 잉크 */
 :root {
-  --radius: 0.75rem;
-
-  /* 배경 - 딥 퍼플 계열 */
-  --background: oklch(0.14 0.03 280);
-  --foreground: oklch(0.95 0.01 280);
-
-  --card: oklch(0.18 0.035 280);
-  --card-foreground: oklch(0.95 0.01 280);
-
-  --popover: oklch(0.16 0.03 280);
-  --popover-foreground: oklch(0.95 0.01 280);
-
-  /* 시안/민트 강조색 */
-  --primary: oklch(0.75 0.15 185);
-  --primary-foreground: oklch(0.1 0.02 185);
-
-  --secondary: oklch(0.22 0.04 280);
-  --secondary-foreground: oklch(0.9 0.01 280);
-
-  --muted: oklch(0.24 0.03 280);
-  --muted-foreground: oklch(0.6 0.02 280);
-
-  --accent: oklch(0.25 0.05 280);
-  --accent-foreground: oklch(0.9 0.1 185);
-
-  --destructive: oklch(0.6 0.2 25);
-  --border: oklch(0.28 0.04 280);
-  --input: oklch(0.2 0.03 280);
-  --ring: oklch(0.65 0.12 185);
-
-  /* 커스텀 색상 */
-  --cyber: oklch(0.75 0.14 185);
-  --neon: oklch(0.8 0.18 145);
-  --safe: oklch(0.75 0.18 145);
-  --danger: oklch(0.65 0.22 25);
-  --warning: oklch(0.8 0.15 85);
-
-  /* 차트 색상 */
-  --chart-1: oklch(0.75 0.15 185);
-  --chart-2: oklch(0.72 0.18 145);
-  --chart-3: oklch(0.65 0.12 280);
-  --chart-4: oklch(0.78 0.15 85);
-  --chart-5: oklch(0.65 0.2 25);
-
-  /* 사이드바 */
-  --sidebar: oklch(0.12 0.025 280);
-  --sidebar-foreground: oklch(0.9 0.01 280);
-  --sidebar-primary: oklch(0.75 0.15 185);
-  --sidebar-primary-foreground: oklch(0.1 0.02 185);
-  --sidebar-accent: oklch(0.2 0.035 280);
-  --sidebar-accent-foreground: oklch(0.9 0.01 280);
-  --sidebar-border: oklch(0.24 0.03 280);
-  --sidebar-ring: oklch(0.65 0.12 185);
+  color-scheme: light;
+  --background: #ebefe9;
+  --foreground: #17201c;
+  --card: #f7f9f5;
+  --muted: #dfe5dd;
+  --muted-foreground: #4f5b54;
+  --border: #c5cec5;
+  --input: #8a978f;
+  --primary: #2b3a8c;
+  --primary-foreground: #f7f9f5;
+  --flag: #b3301a;
+  --flag-foreground: #fff8f5;
+  --notice: #7a5600;
 }
 
-/* 글로벌 스타일 */
-html {
+.dark {
   color-scheme: dark;
+  --background: #111513;
+  --foreground: #e3e9e3;
+  --card: #191e1b;
+  --muted: #262d29;
+  --muted-foreground: #9daaa2;
+  --border: #333c37;
+  --input: #66736b;
+  --primary: #a9b5f7;
+  --primary-foreground: #141a33;
+  --flag: #ff8d70;
+  --flag-foreground: #2a0d05;
+  --notice: #e2b650;
 }
 
-body {
-  background: radial-gradient(
-      ellipse 100% 80% at 50% -30%,
-      oklch(0.35 0.12 280 / 0.5),
-      transparent 60%
-    ),
-    radial-gradient(
-      ellipse 80% 60% at 100% 80%,
-      oklch(0.3 0.1 185 / 0.4),
-      transparent 50%
-    ),
-    radial-gradient(
-      ellipse 70% 50% at 0% 70%,
-      oklch(0.32 0.12 320 / 0.35),
-      transparent 50%
-    ),
-    radial-gradient(
-      ellipse 50% 40% at 30% 50%,
-      oklch(0.25 0.08 260 / 0.25),
-      transparent 50%
-    ),
-    linear-gradient(
-      180deg,
-      oklch(0.13 0.03 280) 0%,
-      oklch(0.16 0.035 275) 30%,
-      oklch(0.14 0.032 285) 70%,
-      oklch(0.12 0.028 280) 100%
-    );
-  background-attachment: fixed;
-  min-height: 100vh;
-  position: relative;
-}
-
-/* 스크롤바 스타일 */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: oklch(0.12 0.02 280);
-}
-
-::-webkit-scrollbar-thumb {
-  background: oklch(0.3 0.04 280);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.4 0.08 185);
-}
-
-/* 유틸리티 클래스 */
-.glow-sm {
-  box-shadow: 0 0 15px oklch(0.65 0.12 185 / 0.25);
-}
-
-.glow {
-  box-shadow: 0 0 25px oklch(0.65 0.12 185 / 0.3);
-}
-
-.glow-lg {
-  box-shadow: 0 0 40px oklch(0.65 0.12 185 / 0.35);
-}
-
-.glow-success {
-  box-shadow: 0 0 20px oklch(0.65 0.17 145 / 0.35);
-}
-
-.glow-danger {
-  box-shadow: 0 0 20px oklch(0.6 0.2 25 / 0.35);
-}
-
-/* 그라데이션 텍스트 */
-.text-gradient {
-  background: linear-gradient(
-    135deg,
-    oklch(0.78 0.14 185) 0%,
-    oklch(0.8 0.18 145) 100%
-  );
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* 그리드 배경 */
-.bg-grid {
-  background-image: linear-gradient(
-      oklch(0.3 0.04 280 / 0.3) 1px,
-      transparent 1px
-    ),
-    linear-gradient(90deg, oklch(0.3 0.04 280 / 0.3) 1px, transparent 1px);
-  background-size: 32px 32px;
-}
-
-/* 애니메이션 */
-@keyframes pulse-glow {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 15px oklch(0.65 0.12 185 / 0.3);
-  }
-  50% {
-    opacity: 0.8;
-    box-shadow: 0 0 25px oklch(0.65 0.12 185 / 0.5);
-  }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 3s ease-in-out infinite;
-}
-
-.animate-fade-in {
-  animation: fade-in 0.4s ease-out;
-}
-
-.animate-shimmer {
-  background: linear-gradient(
-    90deg,
-    oklch(0.18 0.025 280) 0%,
-    oklch(0.28 0.05 185) 50%,
-    oklch(0.18 0.025 280) 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 2s infinite;
-}
-
-/* ============================================
-   반응형 미디어 쿼리 - 모바일 우선
-   ============================================ */
-
-/* 모바일 (기본: ~639px) */
-@media (max-width: 639px) {
-  :root {
-    --radius: 0.5rem;
-  }
-
-  body {
-    font-size: 14px;
-  }
-}
-
-/* 태블릿 (640px ~ 1023px) */
-@media (min-width: 640px) and (max-width: 1023px) {
-  :root {
-    --radius: 0.625rem;
-  }
-
-  body {
-    font-size: 15px;
-  }
-}
-
-/* 데스크탑 (1024px ~ 1535px) */
-@media (min-width: 1024px) and (max-width: 1535px) {
-  :root {
-    --radius: 0.75rem;
-  }
-
-  body {
-    font-size: 16px;
-  }
-}
-
-/* 대형 모니터 (1536px+) */
-@media (min-width: 1536px) {
-  :root {
-    --radius: 0.75rem;
-  }
-
-  body {
-    font-size: 17px;
-  }
-}
-
-/* 초대형 모니터 (1920px+) */
-@media (min-width: 1920px) {
-  body {
-    font-size: 18px;
-  }
-}
-
-/* 대형 모니터 최적화 */
-@media (min-width: 1920px) {
-  body {
-    font-size: 1.05rem;
-  }
-}
-
-/* 포커스 스타일 */
-:focus-visible {
-  outline: 2px solid oklch(0.72 0.14 185 / 0.5);
-  outline-offset: 2px;
-}
-
-/* 선택 스타일 */
-::selection {
-  background: oklch(0.72 0.14 185 / 0.3);
-  color: oklch(0.95 0.01 185);
-}
-
-/* ============================================
-   모바일 터치 최적화
-   ============================================ */
-
-/* 터치 디바이스에서 hover 효과 비활성화 */
-@media (hover: none) and (pointer: coarse) {
-  /* 터치 디바이스에서 scale 효과 완전 비활성화 */
+@layer base {
   * {
-    -webkit-tap-highlight-color: transparent;
+    border-color: var(--border);
   }
 
-  /* 터치 시 즉각적인 피드백 */
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 7rem;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .font-mono {
+    font-variant-ligatures: none;
+  }
+
   button,
-  [role="button"],
-  .cursor-pointer {
+  a {
     touch-action: manipulation;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
 }
 
-/* 모바일에서 overflow 방지 */
-@media (max-width: 639px) {
-  html,
-  body {
-    overflow-x: hidden;
-    max-width: 100vw;
+/* 롤러로 잉크를 찍듯 위에서 아래로 드러난다 */
+@keyframes ink {
+  from {
+    clip-path: inset(0 0 100% 0);
   }
+  to {
+    clip-path: inset(0);
+  }
+}
 
-  /* 카드 내부 텍스트 줄바꿈 */
-  .break-all {
-    word-break: break-word;
+@utility animate-ink {
+  animation: ink 0.7s cubic-bezier(0.3, 0, 0.2, 1) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
   }
+}
+
+/* 아직 도착하지 않은 값의 자리 */
+@utility pending {
+  display: inline-block;
+  height: 0.75em;
+  width: 6em;
+  max-width: 100%;
+  background: var(--muted);
+}
+
+.leaflet-container {
+  background: var(--muted);
+  font-family: inherit;
+}
+
+.leaflet-tile-pane {
+  filter: grayscale(0.85) contrast(0.95);
+}
+
+.dark .leaflet-tile-pane {
+  filter: grayscale(1) invert(1) brightness(0.85) contrast(0.9);
 }
