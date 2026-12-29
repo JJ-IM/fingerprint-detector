@@ -34,9 +34,9 @@
 | 화면 정보         | 해상도, 색상 깊이, 픽셀 비율(HiDPI)      |
 | 폰트 감지         | 설치된 시스템 폰트 탐지                  |
 | 권한 상태         | 카메라, 마이크, 위치 등                  |
-| 위변조 탐지       | CreepJS 스타일 브라우저 스푸핑/조작 감지 |
-| 추적 가능성 점수  | 실제 통계 기반 고유성 및 엔트로피 계산   |
-| SHA-256 해시      | 전체 핑거프린트의 고유 해시              |
+| 위변조·자동화 점검 | 값끼리 맞는지 20가지로 확인하고 근거를 표시 |
+| 식별 신호         | 식별에 쓰이는 14가지 값을 읽을 수 있는지 |
+| SHA-256 해시      | 잘 바뀌지 않는 값 12가지를 묶은 해시     |
 
 #### Canvas 테스트 이미지
 
@@ -67,7 +67,7 @@
 
 **예약된 IP 검증:**
 
-CLI에서 사설 IP, 루프백, CGNAT, 멀티캐스트 등 RFC 예약 IP 조회 시 적절한 오류 메시지 반환
+웹과 CLI 모두 사설 IP, 루프백, CGNAT, 멀티캐스트 등 RFC 예약 IP 조회 시 적절한 오류 메시지 반환
 
 ### 🗺️ 지도 시각화
 
@@ -127,7 +127,7 @@ curl -L ip.zer0.kr/8.8.8.8
 
 ### 요구사항
 
-- Node.js 18+
+- Node.js 20.9+
 - npm, yarn, 또는 pnpm
 
 ### 설치
@@ -188,6 +188,9 @@ curl http://localhost:3000/api/cli/8.8.8.8
 | `security.risk_score`       | 위험도 점수 (0-100)   |
 | `security.vpn/proxy/tor`    | 익명화 도구 사용 여부 |
 | `_meta.sources`             | 사용된 API 상태       |
+| `_meta.source_conflicts`    | 두 API의 답이 다른 항목 |
+
+`null`은 확인하지 못했다는 뜻이며 `false`(아님)와 다릅니다. 위험도와 VPN·프록시 판정은 ProxyCheck.io의 답을 따르고, 조회에 실패하면 `null`입니다.
 
 ---
 
@@ -210,18 +213,21 @@ src/
 │   ├── ip/                       # IP 관련 컴포넌트
 │   │   ├── IPInfoCard.tsx        # IP 정보 카드
 │   │   └── IPMap.tsx             # 지도
-│   ├── score/                    # 점수 관련 컴포넌트
-│   │   ├── FingerprintScoreCard.tsx
-│   │   └── LieDetectionCard.tsx  # 위변조 탐지
+│   ├── score/
+│   │   ├── ExposureCard.tsx      # 식별 신호
+│   │   └── ChecksCard.tsx        # 위변조·자동화 점검
 │   ├── summary/
 │   │   └── BrowserSummaryCard.tsx
 │   └── ui/                       # shadcn/ui
 │
 ├── lib/
 │   ├── fingerprint.ts            # 핑거프린트 수집 (Canvas 3종 테스트)
-│   ├── fingerprint-enhanced.ts   # 확장 핑거프린트
-│   ├── fingerprint-score-engine.ts # 점수 계산 (통계 기반 고유성)
-│   ├── lie-detector.ts           # 위변조 탐지 (CreepJS 스타일)
+│   ├── fingerprint-enhanced.ts   # 수집·FingerprintJS·점검을 묶는 진입점
+│   ├── probes.ts                 # 점검용 추가 측정
+│   ├── checks.ts                 # 위변조·자동화 점검 규칙
+│   ├── exposure.ts               # 식별 신호 목록
+│   ├── ip-address.ts             # IP 형식·예약 대역 검사
+│   ├── ip-merge.ts               # 두 API 결과 병합
 │   ├── ip-analyzer.ts            # ProxyCheck.io
 │   ├── ip-api-analyzer.ts        # ip-api.com
 │   ├── multi-source-analyzer.ts  # 통합 분석기
@@ -230,7 +236,7 @@ src/
 │   └── ip-types.ts               # 타입 정의
 │
 ├── instrumentation.ts            # 서버 시작 시 API 상태 체크
-└── middleware.ts                 # curl/브라우저 라우팅
+└── proxy.ts                      # curl/브라우저 라우팅
 ```
 
 ---
@@ -241,7 +247,7 @@ src/
 
 | 변수명               | 필수 | 기본값       | 설명                                                                               |
 | -------------------- | ---- | ------------ | ---------------------------------------------------------------------------------- |
-| `PROXYCHECK_API_KEY` | ✅   | -            | [ProxyCheck.io](https://proxycheck.io) API 키                                      |
+| `PROXYCHECK_API_KEY` | 권장 | -            | [ProxyCheck.io](https://proxycheck.io) API 키. 없으면 하루 조회 한도가 작음         |
 | `TZ`                 | ❌   | `Asia/Seoul` | 로그 타임존 ([목록](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)) |
 
 ```env
@@ -330,32 +336,31 @@ logs/
 | **UI**          | shadcn/ui, Radix UI                     |
 | **Map**         | Leaflet, OpenStreetMap                  |
 | **IP Analysis** | ProxyCheck.io, ip-api.com               |
-| **Fingerprint** | FingerprintJS + Custom Lie Detector     |
+| **Fingerprint** | FingerprintJS + 자체 점검 규칙     |
 
 ---
 
 ## 🔬 핑거프린트 분석 상세
 
-### 추적 가능성 점수 계산
+### 식별 신호
 
-실제 통계 데이터 기반으로 각 속성의 고유성을 계산합니다:
+14가지 값을 "잘 구분됨 / 조합하면 구분됨 / 거의 같음"으로 묶어 보여줍니다. 묶음은 일반적인 판단입니다. 방문자 통계가 없으므로 고유성 %나 엔트로피 점수는 계산하지 않습니다.
 
-| 속성         | 통계 기반 고유성 계산                        |
-| ------------ | -------------------------------------------- |
-| 화면 해상도  | 1920x1080(23%), 1366x768(15%) 등 점유율 반영 |
-| CPU 코어     | 8코어(30%), 4코어(25%) 등 분포 반영          |
-| 메모리       | 8GB(35%), 16GB(25%) 등 분포 반영             |
-| Canvas/WebGL | 해시값 기반 거의 고유 (92-99%)               |
-| User-Agent   | 브라우저/OS 조합별 점유율 반영               |
+### 위변조·자동화 점검
 
-### 위변조 탐지 (Lie Detector)
+각 점검은 측정값과 기준을 함께 보여주고 네 가지로 판정합니다.
 
-CreepJS 스타일의 브라우저 조작 탐지:
+| 판정      | 뜻                                              |
+| --------- | ----------------------------------------------- |
+| 정상      | 기준에 맞음                                     |
+| 이상      | 일반 브라우저에서는 나오지 않는 값              |
+| 참고      | 정상 환경에서도 나올 수 있지만 알아둘 만한 값   |
+| 확인 불가 | 이 브라우저에서는 측정할 수 없음                |
 
-- **Prototype 검사**: Navigator, Screen, Canvas 등의 getter 변조 감지
-- **타이밍 분석**: performance.now() 정밀도 변조 감지
-- **일관성 검사**: UA와 플랫폼, 화면 크기 등 불일치 탐지
-- **개인정보 도구**: Brave, Firefox Resist Fingerprinting 등 감지
+- **자동화 흔적**: webdriver, 헤드리스 표기, 자동화 도구의 전역 변수
+- **값끼리 맞는지**: User-Agent와 platform·Client Hints, 페이지와 워커, 시간대 이름과 시차 등
+- **값을 바꾼 흔적**: 바꿔치기된 내장 함수, Canvas 노이즈, 시계 정밀도
+- **실행 환경**: 소프트웨어 렌더러, 프라이버시 강화 브라우저
 
 ---
 
