@@ -11,7 +11,7 @@
  * const result = await analyzer.analyze('8.8.8.8');
  */
 
-import { IPBasicInfo, IPSecurityInfo, calculateRiskLevel } from "./ip-types";
+import { IPBasicInfo } from "./ip-types";
 import { debugLog } from "./debug-logger";
 
 // ========================================
@@ -46,10 +46,18 @@ export interface IpApiResponse {
   hosting: boolean;
 }
 
+/** ip-api가 실제로 제공하는 감지 값. 위험 점수는 제공하지 않는다. */
+export interface IpApiDetections {
+  /** 공식 문서 기준 "Proxy, VPN or Tor exit address"를 묶은 값 */
+  proxy: boolean;
+  hosting: boolean;
+  mobile: boolean;
+}
+
 export interface IpApiAnalysisResult {
   success: boolean;
   basic: IPBasicInfo | null;
-  security: Partial<IPSecurityInfo> | null;
+  detections: IpApiDetections | null;
   source: "ip-api.com";
   raw?: IpApiResponse;
   error?: {
@@ -76,7 +84,10 @@ export class IpApiAnalyzer {
    * IP 주소 분석
    * @param ip - 분석할 IP 주소
    */
-  async analyze(ip: string): Promise<IpApiAnalysisResult> {
+  async analyze(
+    ip: string,
+    signal?: AbortSignal
+  ): Promise<IpApiAnalysisResult> {
     try {
       const url = `${this.baseUrl}/${ip}?fields=${this.fields}`;
       debugLog("ip-api.com", `Analyzing: ${ip}`);
@@ -87,6 +98,7 @@ export class IpApiAnalyzer {
           Accept: "application/json",
         },
         cache: "no-store",
+        signal,
       });
 
       // HTTP 에러 처리
@@ -101,7 +113,7 @@ export class IpApiAnalyzer {
         return {
           success: false,
           basic: null,
-          security: null,
+          detections: null,
           source: "ip-api.com",
           error: {
             code: "API_ERROR",
@@ -113,12 +125,16 @@ export class IpApiAnalyzer {
 
       // 결과 파싱
       const basic = this.parseBasicInfo(data);
-      const security = this.parseSecurityInfo(data);
+      const detections = {
+        proxy: data.proxy,
+        hosting: data.hosting,
+        mobile: data.mobile,
+      };
 
       return {
         success: true,
         basic,
-        security,
+        detections,
         source: "ip-api.com",
         raw: data,
       };
@@ -127,7 +143,7 @@ export class IpApiAnalyzer {
       return {
         success: false,
         basic: null,
-        security: null,
+        detections: null,
         source: "ip-api.com",
         error: {
           code: "FETCH_ERROR",
@@ -155,8 +171,8 @@ export class IpApiAnalyzer {
       region: data.regionName || "",
       regionCode: data.region || "",
       zipCode: data.zip || "",
-      latitude: data.lat || 0,
-      longitude: data.lon || 0,
+      latitude: data.lat ?? null,
+      longitude: data.lon ?? null,
       timezone: data.timezone || "",
       isp: data.isp || "Unknown",
       organization: data.org || "",
@@ -166,53 +182,6 @@ export class IpApiAnalyzer {
       networkType: data.hosting ? "Hosting" : "Unknown",
       hostname: data.reverse || null,
       ipRange: null, // ip-api는 제공하지 않음
-    };
-  }
-
-  /**
-   * 보안 정보 파싱
-   * ip-api는 제한된 보안 정보만 제공
-   */
-  private parseSecurityInfo(data: IpApiResponse): Partial<IPSecurityInfo> {
-    // ip-api는 proxy와 hosting만 감지
-    // VPN은 감지하지 않음 (proxy에 포함될 수 있음)
-    const isProxy = data.proxy || false;
-    const isHosting = data.hosting || false;
-    const isMobile = data.mobile || false;
-
-    // ip-api는 risk score를 제공하지 않으므로
-    // 감지 결과 기반으로 간단한 점수 계산
-    let estimatedRisk = 0;
-    if (isProxy) estimatedRisk += 66; // Proxy 감지 시
-    if (isHosting) estimatedRisk += 33; // Hosting 감지 시
-
-    return {
-      isAnonymous: isProxy,
-      isVPN: false, // ip-api는 VPN 감지 불가
-      isProxy: isProxy,
-      isTor: false, // ip-api는 TOR 감지 불가
-      isRelay: false,
-      isHosting: isHosting,
-      isScraper: false,
-      isCompromised: false,
-      hasAttackHistory: false,
-
-      // ip-api 추정 점수 (참고용)
-      riskScore: Math.min(estimatedRisk, 100),
-      confidenceScore: null,
-      riskLevel: calculateRiskLevel(estimatedRisk),
-
-      firstSeen: null,
-      lastSeen: null,
-
-      estimatedDevices: {
-        ip: null,
-        subnet: null,
-      },
-
-      // 추가 정보: mobile 플래그
-      // @ts-expect-error - 확장 필드
-      isMobile: isMobile,
     };
   }
 
@@ -239,7 +208,7 @@ export class IpApiAnalyzer {
     return {
       success: false,
       basic: null,
-      security: null,
+      detections: null,
       source: "ip-api.com",
       error: {
         code: `HTTP_${status}`,
@@ -268,6 +237,3 @@ export class IpApiAnalyzer {
     return "잠시 후 다시 시도해주세요";
   }
 }
-
-// 기본 인스턴스 내보내기
-export const ipApiAnalyzer = new IpApiAnalyzer();

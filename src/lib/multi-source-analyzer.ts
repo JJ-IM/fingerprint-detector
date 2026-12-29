@@ -1,51 +1,49 @@
 /**
  * 통합 IP 분석기 (Multi-Source IP Analyzer)
  *
- * ProxyCheck.io + ip-api.com 두 API를 병렬 호출하고
- * 결과를 병합하여 더 정확한 분석 결과를 제공합니다.
- *
- * 특징:
- * - 병렬 호출로 응답 시간 최소화
- * - 한 API 실패 시 다른 API로 폴백
- * - VPN/Proxy 감지는 OR 로직 (하나라도 감지하면 true)
- * - 위험도는 높은 값 채택
+ * ProxyCheck.io와 ip-api.com을 병렬로 호출해 병합한다.
+ * 한쪽이 실패하면 다른 쪽 결과만으로 답한다. 병합 규칙은 ip-merge.ts에 있다.
  */
 
 import { ProxyCheckAnalyzer } from "./ip-analyzer";
-import { IpApiAnalyzer, IpApiAnalysisResult } from "./ip-api-analyzer";
+import { IpApiAnalyzer, type IpApiDetections } from "./ip-api-analyzer";
 import { debugLog } from "./debug-logger";
 import {
-  IPBasicInfo,
-  IPSecurityInfo,
-  IPAnalysisResult,
-  calculateRiskLevel,
-} from "./ip-types";
+  findSourceConflicts,
+  mergeBasicInfo,
+  mergeSecurityInfo,
+  securityFromIpApi,
+  type SourceConflict,
+} from "./ip-merge";
+import type { IPBasicInfo, IPSecurityInfo } from "./ip-types";
 
-// ========================================
-// 통합 분석 결과 타입
-// ========================================
+interface SourceStatus {
+  success: boolean;
+  error?: string;
+}
 
 export interface MultiSourceIPResult {
   success: boolean;
   basic: IPBasicInfo | null;
   security: IPSecurityInfo | null;
 
-  // 데이터 출처 정보
   sources: {
-    proxycheck: {
-      success: boolean;
-      error?: string;
-    };
-    ipApi: {
-      success: boolean;
-      error?: string;
-    };
+    proxycheck: SourceStatus;
+    ipApi: SourceStatus;
   };
 
-  // 병합 메타데이터
+  /** 병합 전에 각 소스가 실제로 답한 감지 값 */
+  detections: {
+    proxycheck: IPSecurityInfo | null;
+    ipApi: IpApiDetections | null;
+  };
+  conflicts: SourceConflict[];
+
   meta: {
     primarySource: "proxycheck.io" | "ip-api.com" | "merged";
     mergedAt: string;
+    /** 이번 요청에서 외부 API를 부르지 않고 저장된 결과를 썼는지 */
+    cached: boolean;
     responseTime: {
       proxycheck: number | null;
       ipApi: number | null;
@@ -53,7 +51,7 @@ export interface MultiSourceIPResult {
     };
   };
 
-  // 확장 필드 (ip-api 전용)
+  // ip-api 전용 필드
   extended?: {
     mobile?: boolean;
     currency?: string;
@@ -68,346 +66,160 @@ export interface MultiSourceIPResult {
   };
 }
 
-// ========================================
-// 통합 분석기 클래스
-// ========================================
-
-// API 호출 타임아웃 (ms)
 const API_TIMEOUT = 3000;
 
+const CACHE_TTL = 10 * 60_000;
+/** 한 소스가 실패한 결과는 금방 다시 시도하도록 짧게 둔다 */
+const PARTIAL_CACHE_TTL = 30_000;
+const CACHE_MAX_ENTRIES = 500;
+
+const cache = new Map<string, { result: MultiSourceIPResult; expires: number }>();
+const inFlight = new Map<string, Promise<MultiSourceIPResult>>();
+
+async function timed<T>(name: string, run: (signal: AbortSignal) => Promise<T>) {
+  const start = Date.now();
+  const result = await run(AbortSignal.timeout(API_TIMEOUT));
+  const time = Date.now() - start;
+  debugLog("MultiSource", `${name} completed in ${time}ms`);
+  return { result, time };
+}
+
 export class MultiSourceIPAnalyzer {
-  private proxyCheckAnalyzer: ProxyCheckAnalyzer;
-  private ipApiAnalyzer: IpApiAnalyzer;
+  private proxyCheckAnalyzer = new ProxyCheckAnalyzer();
+  private ipApiAnalyzer = new IpApiAnalyzer();
 
-  constructor() {
-    this.proxyCheckAnalyzer = new ProxyCheckAnalyzer();
-    this.ipApiAnalyzer = new IpApiAnalyzer();
-  }
-
-  /**
-   * 두 API를 병렬로 호출하고 결과를 병합
-   * @param ip - 분석할 IP 주소
-   */
+  /** @param ip 검증된 공인 IP (validateLookupIP 또는 resolveSelfIP를 거친 값) */
   async analyze(ip: string): Promise<MultiSourceIPResult> {
     const startTime = Date.now();
-    debugLog("MultiSource", `Starting parallel analysis for: ${ip}`);
 
-    // 병렬 호출 (하나가 실패해도 다른 것은 계속) + 타임아웃 적용
-    const [proxyCheckResult, ipApiResult] = await Promise.allSettled([
-      this.timedAnalysis(
-        () =>
-          this.withTimeout(this.proxyCheckAnalyzer.analyze(ip), API_TIMEOUT),
-        "proxycheck"
-      ),
-      this.timedAnalysis(
-        () => this.withTimeout(this.ipApiAnalyzer.analyze(ip), API_TIMEOUT),
-        "ip-api"
-      ),
-    ]);
-
-    const totalTime = Date.now() - startTime;
-
-    // 결과 추출
-    const proxyCheck =
-      proxyCheckResult.status === "fulfilled" ? proxyCheckResult.value : null;
-    const ipApi = ipApiResult.status === "fulfilled" ? ipApiResult.value : null;
-
-    debugLog(
-      "MultiSource",
-      `ProxyCheck: ${proxyCheck?.result?.success ? "✓" : "✗"}`
-    );
-    debugLog(
-      "MultiSource",
-      `ip-api.com: ${ipApi?.result?.success ? "✓" : "✗"}`
-    );
-
-    // 둘 다 실패한 경우
-    if (!proxyCheck?.result?.success && !ipApi?.result?.success) {
+    const cached = cache.get(ip);
+    if (cached && cached.expires > startTime) {
+      const { result } = cached;
       return {
-        success: false,
-        basic: null,
-        security: null,
-        sources: {
-          proxycheck: {
-            success: false,
-            error: proxyCheck?.result?.error?.message || "Failed to fetch",
-          },
-          ipApi: {
-            success: false,
-            error: ipApi?.result?.error?.message || "Failed to fetch",
-          },
-        },
+        ...result,
         meta: {
-          primarySource: "merged",
-          mergedAt: new Date().toISOString(),
-          responseTime: {
-            proxycheck: proxyCheck?.time ?? null,
-            ipApi: ipApi?.time ?? null,
-            total: totalTime,
-          },
-        },
-        error: {
-          code: "ALL_SOURCES_FAILED",
-          message: "모든 IP 분석 소스에서 실패했습니다",
-          hint: "네트워크 연결을 확인하거나 잠시 후 다시 시도해주세요",
+          ...result.meta,
+          cached: true,
+          responseTime: { proxycheck: null, ipApi: null, total: 0 },
         },
       };
     }
 
-    // 결과 병합
-    const merged = this.mergeResults(
-      proxyCheck?.result as IPAnalysisResult | null,
-      ipApi?.result as IpApiAnalysisResult | null
-    );
+    let pending = inFlight.get(ip);
+    if (!pending) {
+      pending = this.fetchAndMerge(ip, startTime).finally(() =>
+        inFlight.delete(ip)
+      );
+      inFlight.set(ip, pending);
+    }
+    const result = await pending;
 
-    return {
-      success: true,
-      basic: merged.basic,
-      security: merged.security,
+    if (result.success) {
+      const complete = result.sources.proxycheck.success && result.sources.ipApi.success;
+      cache.delete(ip);
+      cache.set(ip, {
+        result,
+        expires: Date.now() + (complete ? CACHE_TTL : PARTIAL_CACHE_TTL),
+      });
+      if (cache.size > CACHE_MAX_ENTRIES) {
+        cache.delete(cache.keys().next().value!);
+      }
+    }
+    return result;
+  }
+
+  private async fetchAndMerge(
+    ip: string,
+    startTime: number
+  ): Promise<MultiSourceIPResult> {
+    // 두 분석기는 실패·타임아웃을 예외 대신 success: false로 돌려준다
+    const [proxyCheck, ipApi] = await Promise.all([
+      timed("proxycheck", (s) => this.proxyCheckAnalyzer.analyze(ip, s)),
+      timed("ip-api", (s) => this.ipApiAnalyzer.analyze(ip, s)),
+    ]);
+
+    const pc = proxyCheck.result;
+    const ia = ipApi.result;
+    const pcData =
+      pc.success && pc.basic && pc.security
+        ? { basic: pc.basic, security: pc.security }
+        : null;
+    const iaData =
+      ia.success && ia.basic && ia.detections
+        ? { basic: ia.basic, detections: ia.detections, raw: ia.raw }
+        : null;
+
+    const common = {
       sources: {
-        proxycheck: {
-          success: proxyCheck?.result?.success ?? false,
-          error: proxyCheck?.result?.error?.message,
-        },
-        ipApi: {
-          success: ipApi?.result?.success ?? false,
-          error: ipApi?.result?.error?.message,
-        },
+        proxycheck: { success: !!pcData, error: pc.error?.message },
+        ipApi: { success: !!iaData, error: ia.error?.message },
+      },
+      detections: {
+        proxycheck: pcData?.security ?? null,
+        ipApi: iaData?.detections ?? null,
       },
       meta: {
-        primarySource: merged.primarySource,
         mergedAt: new Date().toISOString(),
+        cached: false,
         responseTime: {
-          proxycheck: proxyCheck?.time ?? null,
-          ipApi: ipApi?.time ?? null,
-          total: totalTime,
+          proxycheck: proxyCheck.time,
+          ipApi: ipApi.time,
+          total: Date.now() - startTime,
         },
       },
-      extended: merged.extended,
+      extended: iaData?.raw && {
+        mobile: iaData.raw.mobile,
+        currency: iaData.raw.currency,
+        district: iaData.raw.district || undefined,
+        // 위치가 갈리면 시간대와 맞지 않는 오프셋이 되므로 시간대가 같을 때만 싣는다
+        utcOffset:
+          !pcData || pcData.basic.timezone === iaData.basic.timezone
+            ? iaData.raw.offset
+            : undefined,
+      },
     };
-  }
 
-  /**
-   * 시간 측정이 포함된 분석 실행
-   */
-  private async timedAnalysis<T>(
-    fn: () => Promise<T>,
-    name: string
-  ): Promise<{ result: T; time: number }> {
-    const start = Date.now();
-    try {
-      const result = await fn();
-      const time = Date.now() - start;
-      debugLog("MultiSource", `${name} completed in ${time}ms`);
-      return { result, time };
-    } catch (error) {
-      const time = Date.now() - start;
-      debugLog("MultiSource", `${name} failed after ${time}ms: ${error}`);
-      throw error;
-    }
-  }
-
-  /**
-   * Promise에 타임아웃 적용
-   */
-  private withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-    return Promise.race([
-      promise,
-      new Promise<T>((_, reject) =>
-        setTimeout(() => reject(new Error(`Timeout after ${ms}ms`)), ms)
-      ),
-    ]);
-  }
-
-  /**
-   * 두 결과를 병합
-   *
-   * 병합 전략:
-   * - 위치 정보: ProxyCheck 우선 (유료 서비스로 더 정확)
-   * - 보안 감지: OR 로직 (하나라도 감지하면 true)
-   * - 위험도: 높은 값 채택
-   * - ProxyCheck 전용 필드: ProxyCheck에서만 가져옴
-   * - ip-api 전용 필드 (mobile 등): extended로 제공
-   */
-  private mergeResults(
-    proxyCheck: IPAnalysisResult | null,
-    ipApi: IpApiAnalysisResult | null
-  ): {
-    basic: IPBasicInfo | null;
-    security: IPSecurityInfo | null;
-    primarySource: "proxycheck.io" | "ip-api.com" | "merged";
-    extended?: MultiSourceIPResult["extended"];
-  } {
-    // ProxyCheck만 성공
-    if (proxyCheck?.success && !ipApi?.success) {
+    if (pcData && iaData) {
       return {
-        basic: proxyCheck.basic,
-        security: proxyCheck.security,
-        primarySource: "proxycheck.io",
+        ...common,
+        success: true,
+        basic: mergeBasicInfo(pcData.basic, iaData.basic),
+        security: mergeSecurityInfo(pcData.security, iaData.detections),
+        conflicts: findSourceConflicts(pcData, iaData),
+        meta: { ...common.meta, primarySource: "merged" },
       };
     }
-
-    // ip-api만 성공
-    if (!proxyCheck?.success && ipApi?.success) {
+    if (pcData) {
       return {
-        basic: ipApi.basic,
-        security: this.convertPartialSecurity(ipApi.security),
-        primarySource: "ip-api.com",
-        extended: this.extractExtended(ipApi),
+        ...common,
+        success: true,
+        ...pcData,
+        conflicts: [],
+        meta: { ...common.meta, primarySource: "proxycheck.io" },
       };
     }
-
-    // 둘 다 성공 - 병합!
-    if (proxyCheck?.success && ipApi?.success) {
+    if (iaData) {
       return {
-        basic: this.mergeBasicInfo(proxyCheck.basic!, ipApi.basic!),
-        security: this.mergeSecurityInfo(proxyCheck.security!, ipApi.security!),
-        primarySource: "merged",
-        extended: this.extractExtended(ipApi),
+        ...common,
+        success: true,
+        basic: iaData.basic,
+        security: securityFromIpApi(iaData.detections),
+        conflicts: [],
+        meta: { ...common.meta, primarySource: "ip-api.com" },
       };
     }
-
-    // 둘 다 실패 (이미 위에서 처리됨)
     return {
+      ...common,
+      success: false,
       basic: null,
       security: null,
-      primarySource: "merged",
-    };
-  }
-
-  /**
-   * 기본 정보 병합
-   * ProxyCheck 우선, 빈 값은 ip-api로 채움
-   */
-  private mergeBasicInfo(
-    proxyCheck: IPBasicInfo,
-    ipApi: IPBasicInfo
-  ): IPBasicInfo {
-    return {
-      ip: proxyCheck.ip || ipApi.ip,
-      country: proxyCheck.country || ipApi.country,
-      countryCode: proxyCheck.countryCode || ipApi.countryCode,
-      continent: proxyCheck.continent || ipApi.continent,
-      city: proxyCheck.city || ipApi.city,
-      region: proxyCheck.region || ipApi.region,
-      regionCode: proxyCheck.regionCode || ipApi.regionCode,
-      zipCode: proxyCheck.zipCode || ipApi.zipCode,
-      latitude: proxyCheck.latitude || ipApi.latitude,
-      longitude: proxyCheck.longitude || ipApi.longitude,
-      timezone: proxyCheck.timezone || ipApi.timezone,
-      isp: proxyCheck.isp || ipApi.isp,
-      organization: proxyCheck.organization || ipApi.organization,
-      asn: proxyCheck.asn || ipApi.asn,
-      networkType:
-        proxyCheck.networkType !== "Unknown"
-          ? proxyCheck.networkType
-          : ipApi.networkType,
-      hostname: proxyCheck.hostname || ipApi.hostname,
-      ipRange: proxyCheck.ipRange || ipApi.ipRange,
-    };
-  }
-
-  /**
-   * 보안 정보 병합
-   *
-   * 핵심 전략:
-   * - VPN/Proxy/Tor 등 위협 감지: OR 로직 (하나라도 true면 true)
-   * - Risk Score: 높은 값 채택
-   * - ProxyCheck 전용 필드: ProxyCheck 값 사용
-   */
-  private mergeSecurityInfo(
-    proxyCheck: IPSecurityInfo,
-    ipApi: Partial<IPSecurityInfo>
-  ): IPSecurityInfo {
-    // OR 로직으로 위협 감지 병합
-    const isAnonymous = proxyCheck.isAnonymous || ipApi.isAnonymous || false;
-    const isVPN = proxyCheck.isVPN || ipApi.isVPN || false;
-    const isProxy = proxyCheck.isProxy || ipApi.isProxy || false;
-    const isTor = proxyCheck.isTor || ipApi.isTor || false;
-    const isHosting = proxyCheck.isHosting || ipApi.isHosting || false;
-
-    // 더 높은 위험 점수 채택
-    const riskScore = Math.max(proxyCheck.riskScore || 0, ipApi.riskScore || 0);
-
-    // 위협이 감지되었지만 ProxyCheck 점수가 낮은 경우 보정
-    let adjustedRiskScore = riskScore;
-    if (isVPN && riskScore < 50)
-      adjustedRiskScore = Math.max(adjustedRiskScore, 50);
-    if (isProxy && riskScore < 66)
-      adjustedRiskScore = Math.max(adjustedRiskScore, 66);
-    if (isTor && riskScore < 75)
-      adjustedRiskScore = Math.max(adjustedRiskScore, 75);
-
-    return {
-      // 위협 감지 (OR 로직)
-      isAnonymous: isAnonymous || isVPN || isProxy || isTor,
-      isVPN,
-      isProxy,
-      isTor,
-      isRelay: proxyCheck.isRelay || false,
-      isHosting,
-      isScraper: proxyCheck.isScraper || false,
-      isCompromised: proxyCheck.isCompromised || false,
-      hasAttackHistory: proxyCheck.hasAttackHistory || false,
-
-      // 점수 (높은 값 또는 보정된 값)
-      riskScore: adjustedRiskScore,
-      confidenceScore: proxyCheck.confidenceScore,
-      riskLevel: calculateRiskLevel(adjustedRiskScore),
-
-      // ProxyCheck 전용 필드
-      firstSeen: proxyCheck.firstSeen,
-      lastSeen: proxyCheck.lastSeen,
-      estimatedDevices: proxyCheck.estimatedDevices,
-      operator: proxyCheck.operator,
-    };
-  }
-
-  /**
-   * Partial<IPSecurityInfo>를 완전한 IPSecurityInfo로 변환
-   */
-  private convertPartialSecurity(
-    partial: Partial<IPSecurityInfo> | null
-  ): IPSecurityInfo | null {
-    if (!partial) return null;
-
-    return {
-      isAnonymous: partial.isAnonymous ?? false,
-      isVPN: partial.isVPN ?? false,
-      isProxy: partial.isProxy ?? false,
-      isTor: partial.isTor ?? false,
-      isRelay: partial.isRelay ?? false,
-      isHosting: partial.isHosting ?? false,
-      isScraper: partial.isScraper ?? false,
-      isCompromised: partial.isCompromised ?? false,
-      hasAttackHistory: partial.hasAttackHistory ?? false,
-      riskScore: partial.riskScore ?? 0,
-      confidenceScore: partial.confidenceScore ?? null,
-      riskLevel: partial.riskLevel ?? "low",
-      firstSeen: partial.firstSeen ?? null,
-      lastSeen: partial.lastSeen ?? null,
-      estimatedDevices: partial.estimatedDevices ?? { ip: null, subnet: null },
-      operator: partial.operator,
-    };
-  }
-
-  /**
-   * ip-api 전용 확장 필드 추출
-   */
-  private extractExtended(
-    ipApi: IpApiAnalysisResult | null
-  ): MultiSourceIPResult["extended"] | undefined {
-    if (!ipApi?.raw) return undefined;
-
-    const raw = ipApi.raw;
-    return {
-      mobile: raw.mobile,
-      currency: raw.currency,
-      district: raw.district || undefined,
-      utcOffset: raw.offset,
+      conflicts: [],
+      meta: { ...common.meta, primarySource: "merged" },
+      error: {
+        code: "ALL_SOURCES_FAILED",
+        message: "모든 IP 분석 소스에서 실패했습니다",
+        hint: "네트워크 연결을 확인하거나 잠시 후 다시 시도해주세요",
+      },
     };
   }
 }
-
-// 기본 인스턴스 내보내기
-export const multiSourceAnalyzer = new MultiSourceIPAnalyzer();

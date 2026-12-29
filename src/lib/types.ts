@@ -28,8 +28,8 @@ export interface IPData {
   regionName: string;
   regionCode?: string;
   zipCode: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   timezone: string;
 
   // ISP/Network 정보
@@ -40,19 +40,19 @@ export interface IPData {
   hostname?: string | null;
   ipRange?: string | null;
 
-  // === ProxyCheck.io v3 위협 감지 ===
-  anonymous?: boolean; // VPN 또는 Proxy 사용 여부
-  vpn?: boolean;
-  proxy?: boolean;
-  tor?: boolean;
-  relay?: boolean; // iCloud Private Relay 등
-  hosting?: boolean; // 호스팅/데이터센터
-  scraper?: boolean; // 웹 스크래퍼
-  compromised?: boolean; // 해킹된 IP
-  attackHistory?: boolean; // 공격 이력
+  // === 위협 감지 (null은 알 수 없음) ===
+  anonymous?: boolean | null; // VPN 또는 Proxy 사용 여부
+  vpn?: boolean | null;
+  proxy?: boolean | null;
+  tor?: boolean | null;
+  relay?: boolean | null; // iCloud Private Relay 등
+  hosting?: boolean | null; // 호스팅/데이터센터
+  scraper?: boolean | null; // 웹 스크래퍼
+  compromised?: boolean | null; // 해킹된 IP
+  attackHistory?: boolean | null; // 공격 이력
 
   // === 위험도 점수 ===
-  riskScore?: number; // 0-100
+  riskScore?: number | null; // 0-100, null은 알 수 없음
   confidenceScore?: number | null; // 0-100
   riskLevel?: "low" | "medium" | "high" | "critical" | "unknown";
 
@@ -73,7 +73,7 @@ export interface IPData {
     anonymity: string;
     popularity: string;
     protocols: string[];
-    noLogs: boolean;
+    noLogs: boolean | null;
   } | null;
 
   // === 레거시 호환성 (IPQualityScore 등) ===
@@ -90,7 +90,7 @@ export interface IPData {
   fraudScore?: number;
   connectionType?: string;
   provider?: string;
-  mobile?: boolean;
+  mobile?: boolean | null;
   sharedConnection?: boolean;
   dynamicConnection?: boolean;
   trustedNetwork?: boolean;

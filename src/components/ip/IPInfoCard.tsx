@@ -240,7 +240,7 @@ export default function IPInfoCard({ ipData, loading }: IPInfoCardProps) {
           {/* 모바일: 지도를 상단에 / md 이상: 왼쪽에 */}
           <div className="flex flex-col md:flex-row gap-3 min-[500px]:gap-4">
             {/* 지도 영역 */}
-            {ipData.latitude && ipData.longitude && (
+            {ipData.latitude !== null && ipData.longitude !== null && (
               <div className="w-full md:w-2/5 lg:w-1/3 shrink-0">
                 <div className="h-[160px] min-[400px]:h-[180px] min-[500px]:h-[200px] md:h-full md:min-h-[280px] rounded-lg overflow-hidden">
                   <IPMap
@@ -351,16 +351,24 @@ export default function IPInfoCard({ ipData, loading }: IPInfoCardProps) {
                       <span className="text-[11px] min-[500px]:text-xs text-muted-foreground block">
                         위험 점수
                       </span>
-                      <span
-                        className={`text-lg min-[500px]:text-xl md:text-2xl font-bold ${getRiskColor(
-                          ipData.riskScore ?? 0
-                        )}`}
-                      >
-                        {ipData.riskScore}
-                      </span>
-                      <span className="text-[11px] min-[500px]:text-xs text-muted-foreground">
-                        /100
-                      </span>
+                      {typeof ipData.riskScore === "number" ? (
+                        <>
+                          <span
+                            className={`text-lg min-[500px]:text-xl md:text-2xl font-bold ${getRiskColor(
+                              ipData.riskScore
+                            )}`}
+                          >
+                            {ipData.riskScore}
+                          </span>
+                          <span className="text-[11px] min-[500px]:text-xs text-muted-foreground">
+                            /100
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">
+                          알 수 없음
+                        </span>
+                      )}
                     </div>
                     {ipData.confidenceScore !== null &&
                       ipData.confidenceScore !== undefined && (
