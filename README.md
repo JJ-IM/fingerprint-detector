@@ -34,7 +34,7 @@
 | 화면 정보         | 해상도, 색상 깊이, 픽셀 비율(HiDPI)      |
 | 폰트 감지         | 설치된 시스템 폰트 탐지                  |
 | 권한 상태         | 카메라, 마이크, 위치 등                  |
-| 위변조·자동화 점검 | 값끼리 맞는지 20가지로 확인하고 근거를 표시 |
+| 위변조·자동화 점검 | 값끼리 맞는지 21가지로 확인하고 근거를 표시 |
 | 식별 신호         | 식별에 쓰이는 14가지 값을 읽을 수 있는지 |
 | SHA-256 해시      | 잘 바뀌지 않는 값 12가지를 묶은 해시     |
 
@@ -75,14 +75,16 @@
 - IP 위치 마커 표시
 - 반응형 디자인 지원
 
-### 📊 브라우저 요약 카드
+### 📄 화면 구성
 
-각 항목에 마우스를 올리면 상세 설명 툴팁 표시:
+| 경로                   | 내용                                                             |
+| ---------------------- | ---------------------------------------------------------------- |
+| `/fingerprint`         | 요약: 판정, 살펴볼 값, 브라우저와 IP 정보, 신호별 무늬           |
+| `/fingerprint/checks`  | 점검: 21개 항목의 측정값, 기준, 판정                             |
+| `/fingerprint/signals` | 원시 데이터: 15개 분류 전체, 검색, 복사, JSON 내려받기           |
+| `/ip`, `/ip/:ip`       | IP 조회: 위치 지도, 위험 점수, 두 API의 답 비교                  |
 
-- 브라우저, 운영체제, 해상도
-- 언어, 시간대, CPU, 메모리
-- GPU, 화면 비율(HiDPI)
-- 터치 지원, WebGL, Canvas 해시
+지문 무늬는 해시로 그린 그림입니다. 같은 값이면 같은 무늬가 나오며, 실제 지문과는 관계가 없습니다. 화면은 시스템 설정에 따라 밝거나 어둡게 나오고 오른쪽 위 버튼으로 바꿀 수 있습니다.
 
 ---
 
@@ -92,7 +94,7 @@
 
 ### 웹 인터페이스
 
-브라우저로 접속하면 핑거프린트 대시보드가 표시됩니다.
+브라우저로 접속하면 핑거프린트 요약이 표시됩니다.
 
 ### CLI (ipinfo.io 스타일)
 
@@ -206,18 +208,17 @@ src/
 │   │   ├── ip/analyze/           # 웹용 IP 분석 API
 │   │   ├── [ip]/route.ts         # 단축 경로 /:ip
 │   │   └── route.ts              # 루트 API
-│   ├── fingerprint/              # 핑거프린트 대시보드
+│   ├── (site)/                   # 머리글·바닥글을 공유하는 화면
+│   │   ├── fingerprint/          # 요약, checks/, signals/
+│   │   └── ip/                   # 내 IP, [address]/ 다른 IP
 │   └── page.tsx                  # 메인 (리다이렉트)
 │
 ├── components/
-│   ├── ip/                       # IP 관련 컴포넌트
-│   │   ├── IPInfoCard.tsx        # IP 정보 카드
-│   │   └── IPMap.tsx             # 지도
-│   ├── score/
-│   │   ├── ExposureCard.tsx      # 식별 신호
-│   │   └── ChecksCard.tsx        # 위변조·자동화 점검
-│   ├── summary/
-│   │   └── BrowserSummaryCard.tsx
+│   ├── *-view.tsx                # 화면별 본문 (요약, 점검, 원시 데이터, IP)
+│   ├── check-list.tsx            # 측정값·기준·판정 표
+│   ├── signal-card.tsx           # 신호별 무늬 표
+│   ├── ridge-print.tsx           # 지문 무늬
+│   ├── ip-map.tsx                # 지도
 │   └── ui/                       # shadcn/ui
 │
 ├── lib/
@@ -226,6 +227,8 @@ src/
 │   ├── probes.ts                 # 점검용 추가 측정
 │   ├── checks.ts                 # 위변조·자동화 점검 규칙
 │   ├── exposure.ts               # 식별 신호 목록
+│   ├── results-store.ts          # 화면을 옮겨도 유지되는 수집·조회 결과
+│   ├── ridge-print.ts            # 해시로 지문 무늬 그리기
 │   ├── ip-address.ts             # IP 형식·예약 대역 검사
 │   ├── ip-merge.ts               # 두 API 결과 병합
 │   ├── ip-analyzer.ts            # ProxyCheck.io
@@ -264,7 +267,8 @@ TZ=Asia/Seoul
 | 경로               | 설명                        |
 | ------------------ | --------------------------- |
 | `GET /`            | `/fingerprint`로 리다이렉트 |
-| `GET /fingerprint` | 핑거프린트 대시보드         |
+| `GET /fingerprint` | 핑거프린트 요약             |
+| `GET /:ip`         | `/ip/:ip`로 리다이렉트      |
 
 ### CLI 접속 (curl/wget)
 
@@ -333,7 +337,7 @@ logs/
 | **Framework**   | Next.js 16.0.10 (App Router, Turbopack) |
 | **Language**    | TypeScript 5                            |
 | **Styling**     | Tailwind CSS 4                          |
-| **UI**          | shadcn/ui, Radix UI                     |
+| **UI**          | shadcn/ui, lucide-react                 |
 | **Map**         | Leaflet, OpenStreetMap                  |
 | **IP Analysis** | ProxyCheck.io, ip-api.com               |
 | **Fingerprint** | FingerprintJS + 자체 점검 규칙     |
@@ -358,7 +362,7 @@ logs/
 | 확인 불가 | 이 브라우저에서는 측정할 수 없음                |
 
 - **자동화 흔적**: webdriver, 헤드리스 표기, 자동화 도구의 전역 변수
-- **값끼리 맞는지**: User-Agent와 platform·Client Hints, 페이지와 워커, 시간대 이름과 시차 등
+- **값끼리 맞는지**: User-Agent와 platform·Client Hints, 페이지와 워커, 시간대 이름과 시차, 브라우저 시간대와 IP 위치 등
 - **값을 바꾼 흔적**: 바꿔치기된 내장 함수, Canvas 노이즈, 시계 정밀도
 - **실행 환경**: 소프트웨어 렌더러, 프라이버시 강화 브라우저
 
