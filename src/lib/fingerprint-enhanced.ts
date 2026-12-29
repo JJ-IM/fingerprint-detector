@@ -1,6 +1,6 @@
 import FingerprintJS, { type LoadOptions } from "@fingerprintjs/fingerprintjs";
 import { runChecks, type CheckResult } from "./checks";
-import { FingerprintCollector } from "./fingerprint";
+import { FingerprintCollector, type OnCategory } from "./fingerprint";
 import { sha256Hex } from "./hash";
 import { runProbes, type Probes } from "./probes";
 import type { FingerprintData } from "./types";
@@ -22,10 +22,12 @@ export interface EnhancedFingerprintResult {
   };
 }
 
-export async function collectFingerprint(): Promise<EnhancedFingerprintResult> {
+export async function collectFingerprint(
+  onCategory?: OnCategory
+): Promise<EnhancedFingerprintResult> {
   const startTime = performance.now();
   const [raw, fingerprintjs, probes] = await Promise.all([
-    new FingerprintCollector().collect(),
+    new FingerprintCollector().collect(onCategory),
     getVisitorId(),
     runProbes(),
   ]);

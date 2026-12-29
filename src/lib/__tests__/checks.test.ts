@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countByStatus, formatOffset, offsetOfTimezone, runChecks } from "../checks";
+import { checkIPTimezone, countByStatus, formatOffset, offsetOfTimezone, runChecks } from "../checks";
 import type { Probes } from "../probes";
 import { cleanProbes, windowsChrome } from "./fixtures";
 
@@ -121,5 +121,22 @@ describe("시간대 오프셋", () => {
     expect(formatOffset(-540)).toBe("UTC+09:00");
     expect(formatOffset(300)).toBe("UTC-05:00");
     expect(formatOffset(0)).toBe("UTC+00:00");
+  });
+});
+
+describe("브라우저 시간대와 IP 위치", () => {
+  const raw = windowsChrome();
+  const status = (timezone: string | null) =>
+    checkIPTimezone(raw, timezone, "조회 중").status;
+
+  it("이름이 달라도 시차가 같으면 정상이다", () => {
+    expect(status("Asia/Seoul")).toBe("pass");
+    expect(status("Asia/Tokyo")).toBe("pass");
+  });
+
+  it("시차가 다르면 참고, 비교할 수 없으면 확인 불가다", () => {
+    expect(status("America/New_York")).toBe("notice");
+    expect(status(null)).toBe("unknown");
+    expect(status("")).toBe("unknown");
   });
 });

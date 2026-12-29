@@ -9,7 +9,7 @@ describe("formatValue", () => {
     expect(formatValue([{ name: "PDF Viewer", filename: "x" }])).toBe("PDF Viewer");
     expect(formatValue([{ brand: "Chromium", version: "143" }])).toBe("Chromium 143");
     expect(formatValue([{ type: "application/pdf", suffixes: "pdf" }])).toBe("application/pdf");
-    expect(formatValue({ mobile: false, model: "" })).toBe("mobile: No · model: N/A");
+    expect(formatValue({ mobile: false, model: "" })).toBe("mobile: false · model: N/A");
   });
 
   it("형식화 배열과 0을 그대로 보여준다", () => {

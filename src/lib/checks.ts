@@ -483,6 +483,32 @@ function checkPrivacyBrowser(raw: FingerprintData, probes: Probes): CheckResult 
   };
 }
 
+/**
+ * 브라우저 시간대와 IP 위치의 시차를 비교한다. IP 조회가 끝난 뒤에야 할 수 있어 따로 둔다.
+ * 여행 중이거나 회사 VPN을 쓰는 정상 방문자도 다를 수 있어 참고로만 표시한다.
+ */
+export function checkIPTimezone(
+  raw: FingerprintData,
+  ipTimezone: string | null,
+  unknownReason: string,
+  now = new Date()
+): CheckResult {
+  const actual = raw.timing.timezoneOffset;
+  const ipOffset = ipTimezone ? offsetOfTimezone(ipTimezone, now) : null;
+  const comparable = ipOffset !== null && typeof actual === "number";
+  return {
+    id: "ip-timezone",
+    group: "consistency",
+    title: "브라우저 시간대와 IP 위치",
+    status: !comparable ? "unknown" : ipOffset === actual ? "pass" : "notice",
+    measured: comparable
+      ? `브라우저 ${formatOffset(actual)} / IP ${ipTimezone} ${formatOffset(ipOffset)}`
+      : unknownReason,
+    expected: "같은 시차",
+    why: "VPN이나 프록시를 쓰면 IP 위치만 바뀌어 시차가 달라집니다. 여행 중일 때도 다를 수 있습니다.",
+  };
+}
+
 export function countByStatus(checks: CheckResult[]): Record<CheckStatus, number> {
   const counts = { pass: 0, flag: 0, notice: 0, unknown: 0 };
   for (const check of checks) counts[check.status]++;

@@ -12,6 +12,8 @@ export interface ExposedSignal {
   id: string;
   label: string;
   tier: SignalTier;
+  /** 읽지 못했으면 null, undefined 또는 빈 값 */
+  value: unknown;
   exposed: boolean;
 }
 
@@ -45,5 +47,5 @@ export function getExposedSignals(raw: FingerprintData): ExposedSignal[] {
     ["colorDepth", "색상 심도", "weak", screen.colorDepth],
     ["touch", "터치 지원", "weak", navigator.maxTouchPoints],
   ];
-  return signals.map(([id, label, tier, value]) => ({ id, label, tier, exposed: has(value) }));
+  return signals.map(([id, label, tier, value]) => ({ id, label, tier, value, exposed: has(value) }));
 }

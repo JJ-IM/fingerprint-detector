@@ -19,11 +19,28 @@ function once<T>(create: () => T): () => T {
   return () => (value ??= { current: create() }).current;
 }
 
+/** 이미 끝난 결과를 브라우저가 화면에 그릴 틈을 준다. setTimeout과 달리 4ms 지연이 없다 */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+}
+
+/** 카테고리 하나가 수집될 때마다 불린다 */
+export type OnCategory = (name: string, data: Category) => void;
+
 export class FingerprintCollector {
   private readonly collectors: Record<string, () => Promise<Category>> = {
     navigator: () => this.collectNavigator(),
     screen: () => this.collectScreen(),
     hardware: () => this.collectHardware(),
+    timing: () => this.collectTiming(),
+    clientHints: () => this.collectClientHints(),
     webgl: () => this.collectWebGL(),
     canvas: () => this.collectCanvas(),
     audio: () => this.collectAudio(),
@@ -33,24 +50,26 @@ export class FingerprintCollector {
     network: () => this.collectNetwork(),
     permissions: () => this.collectPermissions(),
     features: () => this.collectFeatures(),
-    timing: () => this.collectTiming(),
     media: () => this.collectMedia(),
-    clientHints: () => this.collectClientHints(),
   };
 
-  async collect(): Promise<FingerprintData> {
-    const entries = await Promise.all(
-      Object.entries(this.collectors).map(async ([name, run]) => {
-        try {
-          return [name, await run()] as const;
-        } catch (error) {
-          // 한 카테고리가 막혀 있어도 나머지 결과는 보여준다
-          console.error(`[Fingerprint] ${name} failed:`, error);
-          return [name, { collectionError: String(error) }] as const;
-        }
-      })
-    );
-    return Object.fromEntries(entries) as FingerprintData;
+  async collect(onCategory?: OnCategory): Promise<FingerprintData> {
+    const runOne = async (name: string, run: () => Promise<Category>) => {
+      const data = await run().catch((error): Category => {
+        // 한 카테고리가 막혀 있어도 나머지 결과는 보여준다
+        console.error(`[Fingerprint] ${name} failed:`, error);
+        return { collectionError: String(error) };
+      });
+      onCategory?.(name, data);
+      return [name, data] as const;
+    };
+
+    const pending: ReturnType<typeof runOne>[] = [];
+    for (const [name, run] of Object.entries(this.collectors)) {
+      pending.push(runOne(name, run));
+      await nextTask();
+    }
+    return Object.fromEntries(await Promise.all(pending)) as FingerprintData;
   }
 
   private webglContexts = once(() => ({
