@@ -23,101 +23,74 @@ export function formatLabel(label: string): string {
     .trim();
 }
 
+/** WebGL이 돌려주는 Int32Array 같은 형식화 배열도 배열로 다룬다 */
+function toList(value: unknown): unknown[] | null {
+  if (Array.isArray(value)) return value;
+  if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
+    return Array.from(value as unknown as ArrayLike<unknown>);
+  }
+  return null;
+}
+
+function formatEntry(entry: unknown): string {
+  if (entry === null || typeof entry !== "object") return formatValue(entry);
+  const { brand, version, name, type } = entry as Record<string, unknown>;
+  if (brand) return [brand, version].filter(Boolean).join(" ");
+  if (name) return String(name);
+  if (type) return String(type);
+  return JSON.stringify(entry);
+}
+
 // 값 포맷팅
 export function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return "N/A";
+  if (value === null || value === undefined || value === "") return "N/A";
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (Array.isArray(value)) {
-    if (value.length === 0) return "Empty";
-    return value.join(", ");
+  const list = toList(value);
+  if (list) return list.length === 0 ? "Empty" : list.map(formatEntry).join(", ");
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .map(([key, v]) => `${key}: ${formatValue(v)}`)
+      .join(" · ");
   }
-  if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
 
+/** 객체와 배열 안쪽까지 검색할 수 있는 문자열 */
+export function searchableText(value: unknown): string {
+  return `${formatValue(value)} ${JSON.stringify(value) ?? ""}`.toLowerCase();
+}
+
+const AUTOMATION_NAMES = /headless|phantomjs|selenium|puppeteer|playwright/i;
+
 // 의심스러운 값 체크
 export function checkSuspicious(label: string, value: unknown): boolean {
-  const suspiciousPatterns = [
-    /headless/i,
-    /phantom/i,
-    /selenium/i,
-    /webdriver/i,
-    /puppeteer/i,
-    /playwright/i,
-  ];
-
-  const stringValue = String(value).toLowerCase();
-
-  // 자동화 도구 감지
-  for (const pattern of suspiciousPatterns) {
-    if (pattern.test(stringValue)) return true;
-  }
-
-  // webdriver 관련 필드
-  if (label.toLowerCase().includes("webdriver") && value === true) return true;
-
-  return false;
+  if (label === "webdriver") return value === true;
+  return AUTOMATION_NAMES.test(searchableText(value));
 }
+
+/** 정상 브라우저에서도 비어 있거나 없을 수 있어 "누락"으로 세지 않는 항목 */
+const OFTEN_EMPTY = new Set([
+  "vendor",
+  "vendorSub",
+  "doNotTrack",
+  "userAgentData",
+  "deviceMemory",
+  "saveData",
+  "model",
+  "platformVersion",
+  "architecture",
+  "bitness",
+  "formFactors",
+  "outputLatency",
+  "plugins",
+  "mimeTypes",
+]);
 
 // 누락된 값 체크
-export function checkMissing(value: unknown): boolean {
-  if (value === null || value === undefined) return true;
-  if (value === "") return true;
-  if (value === "N/A") return true;
-  if (Array.isArray(value) && value.length === 0) return true;
-  return false;
-}
-
-// 브라우저 이름 추출
-export function getBrowserName(userAgent: string): string {
-  if (!userAgent) return "Unknown";
-
-  if (userAgent.includes("Firefox/")) {
-    const match = userAgent.match(/Firefox\/(\d+)/);
-    return match ? `Firefox ${match[1]}` : "Firefox";
-  }
-  if (userAgent.includes("Edg/")) {
-    const match = userAgent.match(/Edg\/(\d+)/);
-    return match ? `Edge ${match[1]}` : "Edge";
-  }
-  if (userAgent.includes("Chrome/")) {
-    const match = userAgent.match(/Chrome\/(\d+)/);
-    return match ? `Chrome ${match[1]}` : "Chrome";
-  }
-  if (userAgent.includes("Safari/") && !userAgent.includes("Chrome")) {
-    const match = userAgent.match(/Version\/(\d+)/);
-    return match ? `Safari ${match[1]}` : "Safari";
-  }
-
-  return "Unknown";
-}
-
-// OS 이름 추출
-export function getOSName(platform: string, userAgent: string): string {
-  if (!platform && !userAgent) return "Unknown";
-
-  const ua = userAgent?.toLowerCase() || "";
-  const plt = platform?.toLowerCase() || "";
-
-  if (ua.includes("windows nt 10") || plt.includes("win")) {
-    return ua.includes("windows nt 10") ? "Windows 10/11" : "Windows";
-  }
-  if (ua.includes("mac os x") || plt.includes("mac")) {
-    const match = ua.match(/mac os x (\d+[._]\d+)/);
-    return match ? `macOS ${match[1].replace("_", ".")}` : "macOS";
-  }
-  if (ua.includes("android")) {
-    const match = ua.match(/android (\d+)/);
-    return match ? `Android ${match[1]}` : "Android";
-  }
-  if (ua.includes("iphone") || ua.includes("ipad")) {
-    return "iOS";
-  }
-  if (ua.includes("linux")) {
-    return "Linux";
-  }
-
-  return platform || "Unknown";
+export function checkMissing(key: string, value: unknown): boolean {
+  if (OFTEN_EMPTY.has(key)) return false;
+  if (value === null || value === undefined || value === "") return true;
+  return Array.isArray(value) && value.length === 0;
 }
 
 // 언어 포맷팅
@@ -131,33 +104,6 @@ export function truncateText(text: string, maxLength: number): string {
   if (!text) return "N/A";
   if (text.length <= maxLength) return text;
   return text.slice(0, maxLength) + "...";
-}
-
-// 엔트로피 계산
-export function calculateEntropy(data: Record<string, unknown>): number {
-  const str = JSON.stringify(data);
-  const freq: Record<string, number> = {};
-
-  for (const char of str) {
-    freq[char] = (freq[char] || 0) + 1;
-  }
-
-  let entropy = 0;
-  const len = str.length;
-
-  for (const count of Object.values(freq)) {
-    const p = count / len;
-    entropy -= p * Math.log2(p);
-  }
-
-  return Math.round(entropy * 10);
-}
-
-// 고유성 점수 계산
-export function calculateUniqueness(data: Record<string, unknown>): string {
-  const props = countProperties(data);
-  const score = Math.min(99.9, 50 + props * 0.5);
-  return `${score.toFixed(1)}%`;
 }
 
 // 속성 개수 카운트
@@ -192,7 +138,7 @@ export function analyzeDataQuality(data: Record<string, unknown>): {
     for (const [key, value] of Object.entries(obj)) {
       total++;
       if (checkSuspicious(key, value)) suspicious++;
-      if (checkMissing(value)) missing++;
+      if (checkMissing(key, value)) missing++;
 
       if (value && typeof value === "object" && !Array.isArray(value)) {
         analyze(value as Record<string, unknown>);

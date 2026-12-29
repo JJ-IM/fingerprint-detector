@@ -1,10 +1,6 @@
 import { FingerprintData } from "@/lib/types";
-import {
-  getBrowserName,
-  getOSName,
-  formatLanguages,
-  truncateText,
-} from "@/lib/utils";
+import { getBrowserName, getOSName, type ClientHints } from "@/lib/browser-info";
+import { formatLanguages, truncateText } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -83,14 +79,18 @@ export default function BrowserSummaryCard({
       <CardContent className="space-y-1">
         <InfoRow
           label="브라우저"
-          value={getBrowserName(fingerprint.navigator.userAgent as string)}
+          value={getBrowserName(
+            fingerprint.navigator.userAgent as string,
+            "brave" in navigator
+          )}
           tooltip="현재 사용 중인 웹 브라우저와 버전입니다. User-Agent 문자열에서 추출됩니다."
         />
         <InfoRow
           label="운영체제"
           value={getOSName(
-            fingerprint.navigator.platform as string,
-            fingerprint.navigator.userAgent as string
+            fingerprint.navigator.userAgent as string,
+            fingerprint.navigator.userAgentData as ClientHints | null,
+            Number(fingerprint.navigator.maxTouchPoints)
           )}
           tooltip="기기의 운영체제와 버전입니다. 핑거프린팅에서 기기를 구분하는 주요 요소입니다."
         />
@@ -131,7 +131,7 @@ export default function BrowserSummaryCard({
               "N/A",
             35
           )}
-          tooltip="그래픽 카드 모델명입니다. WebGL을 통해 추출되며 매우 고유한 식별자입니다."
+          tooltip="그래픽 카드 모델명입니다. WebGL을 통해 추출되며 기기를 구분하는 데 자주 쓰입니다."
         />
         <InfoRow
           label="화면 비율"

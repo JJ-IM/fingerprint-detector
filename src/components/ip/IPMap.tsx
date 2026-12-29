@@ -29,8 +29,9 @@ const getRiskColor = (riskLevel: string): string => {
     case "medium":
       return "#eab308"; // yellow
     case "low":
-    default:
       return "#22c55e"; // green
+    default:
+      return "#94a3b8"; // gray
   }
 };
 
@@ -90,9 +91,9 @@ interface IPMapProps {
   country?: string;
   ip?: string;
   riskLevel?: string;
-  isVPN?: boolean;
-  isProxy?: boolean;
-  isTor?: boolean;
+  isVPN?: boolean | null;
+  isProxy?: boolean | null;
+  isTor?: boolean | null;
   className?: string;
 }
 
@@ -102,7 +103,7 @@ export default function IPMap({
   city = "Unknown",
   country = "Unknown",
   ip = "",
-  riskLevel = "low",
+  riskLevel = "unknown",
   isVPN = false,
   isProxy = false,
   isTor = false,
@@ -137,7 +138,7 @@ export default function IPMap({
   }
 
   // 유효하지 않은 좌표 처리
-  if (!latitude || !longitude || (latitude === 0 && longitude === 0)) {
+  if (latitude === 0 && longitude === 0) {
     return (
       <div
         className={`bg-slate-800 rounded-lg ${className}`}

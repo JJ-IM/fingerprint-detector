@@ -51,7 +51,7 @@ export interface ProxyCheckIPResult {
   };
 
   // Device Estimate 섹션 (v3 실제 응답 기반)
-  device_estimate: {
+  device_estimate?: {
     address: number | null;
     subnet: number | null;
   };
@@ -67,7 +67,7 @@ export interface ProxyCheckIPResult {
     compromised: boolean;
     relay?: boolean;
     attack_history?: boolean;
-    risk: number; // 0-100, detections 안에 있음
+    risk?: number | null; // 0-100, detections 안에 있음
     confidence: number | null;
     first_seen: string | null;
     last_seen: string | null;
@@ -83,7 +83,7 @@ export interface ProxyCheckIPResult {
     anonymity: "low" | "medium" | "high";
     popularity: "low" | "medium" | "high";
     protocols: string[];
-    policies: {
+    policies?: {
       ad_filtering: boolean;
       free_access: boolean;
       paid_access: boolean;
@@ -109,8 +109,8 @@ export interface IPBasicInfo {
   region: string;
   regionCode: string;
   zipCode: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   timezone: string;
   isp: string;
   organization: string;
@@ -120,24 +120,29 @@ export interface IPBasicInfo {
   ipRange: string | null;
 }
 
+/** true: 감지됨, false: 감지되지 않음, null: 이 소스로는 알 수 없음 */
+export type Detection = boolean | null;
+
+export type RiskLevel = "low" | "medium" | "high" | "critical" | "unknown";
+
 export interface IPSecurityInfo {
   // 위협 감지 결과
-  isAnonymous: boolean; // VPN 또는 Proxy 사용
-  isVPN: boolean;
-  isProxy: boolean;
-  isTor: boolean;
-  isRelay: boolean;
-  isHosting: boolean;
-  isScraper: boolean;
-  isCompromised: boolean;
-  hasAttackHistory: boolean;
+  isAnonymous: Detection; // VPN 또는 Proxy 사용
+  isVPN: Detection;
+  isProxy: Detection;
+  isTor: Detection;
+  isRelay: Detection;
+  isHosting: Detection;
+  isScraper: Detection;
+  isCompromised: Detection;
+  hasAttackHistory: Detection;
 
-  // 점수 (0-100)
-  riskScore: number;
+  // 점수 (0-100). ProxyCheck만 제공하며, 없으면 null
+  riskScore: number | null;
   confidenceScore: number | null;
 
   // 위험도 레벨
-  riskLevel: "low" | "medium" | "high" | "critical";
+  riskLevel: RiskLevel;
 
   // 감지 시간
   firstSeen: string | null;
@@ -156,7 +161,7 @@ export interface IPSecurityInfo {
     anonymity: string;
     popularity: string;
     protocols: string[];
-    noLogs: boolean;
+    noLogs: boolean | null;
   };
 }
 
@@ -193,9 +198,8 @@ export interface ProxyCheckError {
 // 51-75: high (챌린지 필수)
 // 76-100: critical (차단)
 
-export function calculateRiskLevel(
-  score: number
-): "low" | "medium" | "high" | "critical" {
+export function calculateRiskLevel(score: number | null): RiskLevel {
+  if (score === null) return "unknown";
   if (score <= 25) return "low";
   if (score <= 50) return "medium";
   if (score <= 75) return "high";

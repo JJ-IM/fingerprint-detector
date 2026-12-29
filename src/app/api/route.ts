@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cliJson } from "@/lib/cli-response";
+import { resolveSelfIP } from "@/lib/client-ip";
 import { ProxyCheckAnalyzer } from "@/lib/ip-analyzer";
 
 // curl 요청을 감지하는 함수
@@ -21,141 +23,67 @@ function isCurlRequest(request: NextRequest): boolean {
   return false;
 }
 
-// IP 주소 추출
-function getClientIP(request: NextRequest): string {
-  // Vercel/Cloudflare 등 프록시 환경
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0].trim();
-  }
-
-  // Cloudflare
-  const cfConnecting = request.headers.get("cf-connecting-ip");
-  if (cfConnecting) return cfConnecting;
-
-  // Vercel
-  const realIP = request.headers.get("x-real-ip");
-  if (realIP) return realIP;
-
-  return "127.0.0.1";
-}
-
 export async function GET(request: NextRequest) {
-  const clientIP = getClientIP(request);
-
-  // curl 요청인 경우 JSON 응답
-  if (isCurlRequest(request)) {
-    try {
-      const analyzer = new ProxyCheckAnalyzer();
-
-      // 로컬 IP인 경우 실제 IP 가져오기
-      let targetIP = clientIP;
-      if (
-        clientIP === "127.0.0.1" ||
-        clientIP === "::1" ||
-        clientIP.startsWith("192.168.") ||
-        clientIP.startsWith("10.")
-      ) {
-        try {
-          const ipApiResponse = await fetch("http://ip-api.com/json/");
-          const ipApiData = await ipApiResponse.json();
-          if (ipApiData.query) {
-            targetIP = ipApiData.query;
-          }
-        } catch {
-          // ip-api 실패시 기본값 사용
-        }
-      }
-
-      const result = await analyzer.analyze(targetIP);
-
-      // 분석 실패시
-      if (!result.success || !result.basic) {
-        return NextResponse.json(
-          {
-            ip: targetIP,
-            error: result.error?.message || "Analysis failed",
-            hint: result.error?.hint || null,
-          },
-          {
-            status: 500,
-            headers: {
-              "Content-Type": "application/json",
-              "Cache-Control": "no-cache",
-            },
-          }
-        );
-      }
-
-      const { basic, security } = result;
-
-      // ipinfo.io 스타일의 간결한 JSON 응답
-      const response = {
-        ip: basic.ip,
-        city: basic.city || null,
-        region: basic.region || null,
-        country: basic.country || null,
-        country_code: basic.countryCode || null,
-        continent: basic.continent || null,
-        timezone: basic.timezone || null,
-        isp: basic.isp || null,
-        org: basic.organization || null,
-        asn: basic.asn || null,
-        network_type: basic.networkType || null,
-        location: {
-          latitude: basic.latitude,
-          longitude: basic.longitude,
-        },
-        risk: security
-          ? {
-              score: security.riskScore ?? 0,
-              level: security.riskLevel || "low",
-              vpn: security.isVPN ?? false,
-              proxy: security.isProxy ?? false,
-              tor: security.isTor ?? false,
-              hosting: security.isHosting ?? false,
-              bot: security.isScraper ?? false,
-              anonymous: security.isAnonymous ?? false,
-            }
-          : null,
-        operator: security?.operator
-          ? {
-              name: security.operator.name,
-              anonymity: security.operator.anonymity,
-              no_logs: security.operator.noLogs,
-            }
-          : null,
-      };
-
-      // Pretty print JSON (like ipinfo.io)
-      const jsonBody = JSON.stringify(response, null, 2);
-
-      return new Response(jsonBody, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "no-cache",
-        },
-      });
-    } catch {
-      const errorBody = JSON.stringify(
-        {
-          error: "Failed to analyze IP",
-          ip: clientIP,
-        },
-        null,
-        2
-      );
-
-      return new Response(errorBody, {
-        status: 500,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-        },
-      });
-    }
+  // 브라우저 요청인 경우 메인 페이지로 리다이렉트
+  if (!isCurlRequest(request)) {
+    return NextResponse.redirect(new URL("/", request.url));
   }
 
-  // 브라우저 요청인 경우 메인 페이지로 리다이렉트
-  return NextResponse.redirect(new URL("/", request.url));
+  const self = await resolveSelfIP(request.headers);
+  if (!self) {
+    return cliJson({ error: "IP 주소를 감지할 수 없습니다" }, 400);
+  }
+
+  const result = await new ProxyCheckAnalyzer().analyze(
+    self.ip,
+    AbortSignal.timeout(3000)
+  );
+  if (!result.success || !result.basic) {
+    return cliJson(
+      {
+        ip: self.ip,
+        error: result.error?.message || "Analysis failed",
+        hint: result.error?.hint || null,
+      },
+      500
+    );
+  }
+
+  const { basic, security } = result;
+  return cliJson({
+    ip: basic.ip,
+    city: basic.city || null,
+    region: basic.region || null,
+    country: basic.country || null,
+    country_code: basic.countryCode || null,
+    continent: basic.continent || null,
+    timezone: basic.timezone || null,
+    isp: basic.isp || null,
+    org: basic.organization || null,
+    asn: basic.asn || null,
+    network_type: basic.networkType || null,
+    location: {
+      latitude: basic.latitude,
+      longitude: basic.longitude,
+    },
+    risk: security
+      ? {
+          score: security.riskScore,
+          level: security.riskLevel,
+          vpn: security.isVPN,
+          proxy: security.isProxy,
+          tor: security.isTor,
+          hosting: security.isHosting,
+          bot: security.isScraper,
+          anonymous: security.isAnonymous,
+        }
+      : null,
+    operator: security?.operator
+      ? {
+          name: security.operator.name,
+          anonymity: security.operator.anonymity,
+          no_logs: security.operator.noLogs,
+        }
+      : null,
+  });
 }

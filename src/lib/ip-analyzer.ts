@@ -21,6 +21,8 @@ import {
 } from "./ip-types";
 import { debugLog } from "./debug-logger";
 
+let warnedMissingKey = false;
+
 export class ProxyCheckAnalyzer {
   private readonly apiKey: string;
   private readonly baseUrl = "https://proxycheck.io/v3";
@@ -29,7 +31,8 @@ export class ProxyCheckAnalyzer {
   constructor(apiKey?: string) {
     this.apiKey = apiKey || process.env.PROXYCHECK_API_KEY || "";
 
-    if (!this.apiKey) {
+    if (!this.apiKey && !warnedMissingKey) {
+      warnedMissingKey = true;
       console.warn(
         "[ProxyCheck] API key not configured. Using limited free tier."
       );
@@ -40,7 +43,7 @@ export class ProxyCheckAnalyzer {
    * IP 주소 분석
    * @param ip - 분석할 IP 주소 (없으면 요청자 IP 자동 감지)
    */
-  async analyze(ip?: string): Promise<IPAnalysisResult> {
+  async analyze(ip?: string, signal?: AbortSignal): Promise<IPAnalysisResult> {
     try {
       const url = this.buildUrl(ip);
       debugLog("ProxyCheck", `Analyzing: ${ip || "auto-detect"}`);
@@ -51,6 +54,7 @@ export class ProxyCheckAnalyzer {
           Accept: "application/json",
         },
         cache: "no-store",
+        signal,
       });
 
       // HTTP 에러 처리
@@ -168,7 +172,8 @@ export class ProxyCheckAnalyzer {
    * 기본 정보 파싱 (v3 실제 응답 구조에 맞춤)
    */
   private parseBasicInfo(ip: string, data: ProxyCheckIPResult): IPBasicInfo {
-    const { network, location } = data;
+    const { network } = data;
+    const location: Partial<ProxyCheckIPResult["location"]> = data.location ?? {};
 
     return {
       ip,
@@ -179,8 +184,8 @@ export class ProxyCheckAnalyzer {
       region: location.region_name || "",
       regionCode: location.region_code || "",
       zipCode: location.postal_code || "",
-      latitude: location.latitude || 0,
-      longitude: location.longitude || 0,
+      latitude: location.latitude ?? null,
+      longitude: location.longitude ?? null,
       timezone: location.timezone || "",
       isp: network.provider || "Unknown",
       organization: network.organisation || "",
@@ -195,10 +200,12 @@ export class ProxyCheckAnalyzer {
    * 보안 정보 파싱 (v3 실제 응답 구조에 맞춤 - risk가 detections 안에 있음)
    */
   private parseSecurityInfo(data: ProxyCheckIPResult): IPSecurityInfo {
-    const { detections, device_estimate, operator } = data;
+    const { device_estimate, operator } = data;
+    const detections: Partial<ProxyCheckIPResult["detections"]> =
+      data.detections ?? {};
 
     // risk는 detections 안에 있음
-    const riskScore = detections.risk ?? 0;
+    const riskScore = detections.risk ?? null;
 
     // VPN 운영자 정보 처리
     let operatorInfo: IPSecurityInfo["operator"] | undefined;
@@ -209,35 +216,35 @@ export class ProxyCheckAnalyzer {
         anonymity: operator.anonymity,
         popularity: operator.popularity,
         protocols: operator.protocols,
-        noLogs: !operator.policies.logging,
+        noLogs: operator.policies ? !operator.policies.logging : null,
       };
     }
 
     return {
       // 위협 감지
-      isAnonymous: detections.anonymous ?? false,
-      isVPN: detections.vpn ?? false,
-      isProxy: detections.proxy ?? false,
-      isTor: detections.tor ?? false,
-      isRelay: detections.relay ?? false,
-      isHosting: detections.hosting ?? false,
-      isScraper: detections.scraper ?? false,
-      isCompromised: detections.compromised ?? false,
-      hasAttackHistory: detections.attack_history ?? false,
+      isAnonymous: detections.anonymous ?? null,
+      isVPN: detections.vpn ?? null,
+      isProxy: detections.proxy ?? null,
+      isTor: detections.tor ?? null,
+      isRelay: detections.relay ?? null,
+      isHosting: detections.hosting ?? null,
+      isScraper: detections.scraper ?? null,
+      isCompromised: detections.compromised ?? null,
+      hasAttackHistory: detections.attack_history ?? null,
 
       // 점수 (risk는 detections 안에 있음)
       riskScore: riskScore,
-      confidenceScore: detections.confidence,
+      confidenceScore: detections.confidence ?? null,
       riskLevel: calculateRiskLevel(riskScore),
 
       // 시간 정보
-      firstSeen: detections.first_seen,
-      lastSeen: detections.last_seen,
+      firstSeen: detections.first_seen ?? null,
+      lastSeen: detections.last_seen ?? null,
 
       // 디바이스 추정 (v3 필드명)
       estimatedDevices: {
-        ip: device_estimate.address,
-        subnet: device_estimate.subnet,
+        ip: device_estimate?.address ?? null,
+        subnet: device_estimate?.subnet ?? null,
       },
 
       // VPN 운영자
@@ -323,6 +330,3 @@ export class ProxyCheckAnalyzer {
     };
   }
 }
-
-// 기본 인스턴스 내보내기
-export const proxyCheckAnalyzer = new ProxyCheckAnalyzer();

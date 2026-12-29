@@ -35,7 +35,6 @@ function isValidIP(ip: string): boolean {
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const userAgent = request.headers.get("user-agent") || "";
 
   // API 경로는 그대로 통과
   if (pathname.startsWith("/api")) {

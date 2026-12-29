@@ -6,23 +6,22 @@
 export async function register() {
   // 서버 사이드에서만 실행
   if (process.env.NEXT_RUNTIME === "nodejs") {
-    await checkApiStatus();
+    // 외부 API가 느려도 서버 시작을 막지 않는다
+    void checkApiStatus();
   }
 }
 
 async function checkApiStatus() {
+  const [proxyCheckStatus, ipApiStatus] = await Promise.all([
+    checkProxyCheck(),
+    checkIpApi(),
+  ]);
+
   console.log("\n");
   console.log("╔═══════════════════════════════════════════════════════════╗");
   console.log("║           🔍 Fingerprint Detector - API Status            ║");
   console.log("╠═══════════════════════════════════════════════════════════╣");
 
-  // ProxyCheck.io 상태 체크
-  const proxyCheckStatus = await checkProxyCheck();
-
-  // IP-API 상태 체크
-  const ipApiStatus = await checkIpApi();
-
-  console.log("╠═══════════════════════════════════════════════════════════╣");
   console.log(
     `║  ProxyCheck.io : ${proxyCheckStatus.ok ? "✅ 정상" : "❌ 실패"} (${
       proxyCheckStatus.latency
@@ -53,7 +52,7 @@ async function checkProxyCheck(): Promise<{ ok: boolean; latency: number }> {
     const latency = Date.now() - start;
 
     return {
-      ok: data.status === "ok" || response.ok,
+      ok: response.ok && (data.status === "ok" || data.status === "warning"),
       latency,
     };
   } catch {

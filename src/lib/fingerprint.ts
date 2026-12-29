@@ -1,76 +1,82 @@
-export interface FingerprintData {
-  [key: string]: Record<string, unknown>;
-  navigator: Record<string, unknown>;
-  screen: Record<string, unknown>;
-  hardware: Record<string, unknown>;
-  webgl: Record<string, unknown>;
-  canvas: Record<string, unknown>;
-  audio: Record<string, unknown>;
-  fonts: Record<string, unknown>;
-  plugins: Record<string, unknown>;
-  storage: Record<string, unknown>;
-  network: Record<string, unknown>;
-  permissions: Record<string, unknown>;
-  features: Record<string, unknown>;
-  timing: Record<string, unknown>;
-  media: Record<string, unknown>;
-  clientHints: Record<string, unknown>;
+import { sha256Hex } from "./hash";
+import type { FingerprintData } from "./types";
+
+type Category = Record<string, unknown>;
+
+interface UaData {
+  brands: Array<{ brand: string; version: string }>;
+  mobile: boolean;
+  platform: string;
+  getHighEntropyValues: (hints: string[]) => Promise<Record<string, unknown>>;
+}
+
+function getUaData(): UaData | undefined {
+  return (navigator as Navigator & { userAgentData?: UaData }).userAgentData;
+}
+
+function once<T>(create: () => T): () => T {
+  let value: { current: T } | null = null;
+  return () => (value ??= { current: create() }).current;
 }
 
 export class FingerprintCollector {
-  async collect(): Promise<FingerprintData> {
-    const [
-      navigator,
-      screen,
-      hardware,
-      webgl,
-      canvas,
-      audio,
-      fonts,
-      plugins,
-      storage,
-      network,
-      permissions,
-      features,
-      timing,
-      media,
-      clientHints,
-    ] = await Promise.all([
-      this.collectNavigator(),
-      this.collectScreen(),
-      this.collectHardware(),
-      this.collectWebGL(),
-      this.collectCanvas(),
-      this.collectAudio(),
-      this.collectFonts(),
-      this.collectPlugins(),
-      this.collectStorage(),
-      this.collectNetwork(),
-      this.collectPermissions(),
-      this.collectFeatures(),
-      this.collectTiming(),
-      this.collectMedia(),
-      this.collectClientHints(),
-    ]);
+  private readonly collectors: Record<string, () => Promise<Category>> = {
+    navigator: () => this.collectNavigator(),
+    screen: () => this.collectScreen(),
+    hardware: () => this.collectHardware(),
+    webgl: () => this.collectWebGL(),
+    canvas: () => this.collectCanvas(),
+    audio: () => this.collectAudio(),
+    fonts: () => this.collectFonts(),
+    plugins: () => this.collectPlugins(),
+    storage: () => this.collectStorage(),
+    network: () => this.collectNetwork(),
+    permissions: () => this.collectPermissions(),
+    features: () => this.collectFeatures(),
+    timing: () => this.collectTiming(),
+    media: () => this.collectMedia(),
+    clientHints: () => this.collectClientHints(),
+  };
 
-    return {
-      navigator,
-      screen,
-      hardware,
-      webgl,
-      canvas,
-      audio,
-      fonts,
-      plugins,
-      storage,
-      network,
-      permissions,
-      features,
-      timing,
-      media,
-      clientHints,
-    };
+  async collect(): Promise<FingerprintData> {
+    const entries = await Promise.all(
+      Object.entries(this.collectors).map(async ([name, run]) => {
+        try {
+          return [name, await run()] as const;
+        } catch (error) {
+          // 한 카테고리가 막혀 있어도 나머지 결과는 보여준다
+          console.error(`[Fingerprint] ${name} failed:`, error);
+          return [name, { collectionError: String(error) }] as const;
+        }
+      })
+    );
+    return Object.fromEntries(entries) as FingerprintData;
   }
+
+  private webglContexts = once(() => ({
+    // 한 캔버스는 컨텍스트를 한 종류만 가질 수 있으므로 버전마다 새로 만든다
+    gl: document.createElement("canvas").getContext("webgl"),
+    gl2: document.createElement("canvas").getContext("webgl2"),
+  }));
+
+  private highEntropyHints = once(async () => {
+    const uaData = getUaData();
+    if (!uaData) return null;
+    try {
+      return await uaData.getHighEntropyValues([
+        "architecture",
+        "bitness",
+        "formFactors",
+        "fullVersionList",
+        "model",
+        "platformVersion",
+        "uaFullVersion",
+        "wow64",
+      ]);
+    } catch {
+      return null;
+    }
+  });
 
   private async collectNavigator(): Promise<Record<string, unknown>> {
     const nav = window.navigator;
@@ -98,52 +104,15 @@ export class FingerprintCollector {
     };
   }
 
-  private async getUserAgentData(): Promise<Record<string, unknown> | null> {
-    if ("userAgentData" in navigator) {
-      const uaData = (
-        navigator as Navigator & {
-          userAgentData?: {
-            brands: Array<{ brand: string; version: string }>;
-            mobile: boolean;
-            platform: string;
-            getHighEntropyValues: (
-              hints: string[]
-            ) => Promise<Record<string, unknown>>;
-          };
-        }
-      ).userAgentData;
-
-      if (uaData) {
-        try {
-          const highEntropy = await uaData.getHighEntropyValues([
-            "architecture",
-            "bitness",
-            "brands",
-            "fullVersionList",
-            "mobile",
-            "model",
-            "platform",
-            "platformVersion",
-            "uaFullVersion",
-            "wow64",
-          ]);
-
-          return {
-            brands: uaData.brands,
-            mobile: uaData.mobile,
-            platform: uaData.platform,
-            ...highEntropy,
-          };
-        } catch {
-          return {
-            brands: uaData.brands,
-            mobile: uaData.mobile,
-            platform: uaData.platform,
-          };
-        }
-      }
-    }
-    return null;
+  private async getUserAgentData(): Promise<Category | null> {
+    const uaData = getUaData();
+    if (!uaData) return null;
+    return {
+      brands: uaData.brands,
+      mobile: uaData.mobile,
+      platform: uaData.platform,
+      ...(await this.highEntropyHints()),
+    };
   }
 
   private async collectScreen(): Promise<Record<string, unknown>> {
@@ -222,11 +191,7 @@ export class FingerprintCollector {
   }
 
   private async collectWebGL(): Promise<Record<string, unknown>> {
-    const canvas = document.createElement("canvas");
-    const gl =
-      canvas.getContext("webgl") ||
-      (canvas.getContext("experimental-webgl") as WebGLRenderingContext | null);
-
+    const { gl, gl2 } = this.webglContexts();
     if (!gl) {
       return { supported: false };
     }
@@ -279,7 +244,6 @@ export class FingerprintCollector {
     result.extensionsCount = extensions?.length || 0;
 
     // WebGL2
-    const gl2 = canvas.getContext("webgl2") as WebGL2RenderingContext | null;
     result.webgl2Supported = !!gl2;
 
     if (gl2) {
@@ -299,7 +263,7 @@ export class FingerprintCollector {
       name: string;
       description: string;
       image: string;
-      hash: string;
+      hash: string | null;
     }[] = [];
 
     // === 테스트 1: 텍스트 & 도형 (기본 핑거프린트) ===
@@ -340,7 +304,7 @@ export class FingerprintCollector {
     ctx1.fillRect(200, 10, 80, 40);
 
     const dataURL1 = canvas1.toDataURL();
-    const hash1 = await this.hashString(dataURL1);
+    const hash1 = await sha256Hex(dataURL1);
     images.push({
       name: "텍스트 & 도형",
       description: "폰트 렌더링, 안티앨리어싱, 베지어 곡선 테스트",
@@ -367,7 +331,7 @@ export class FingerprintCollector {
       ctx2.fillText("Ćçñ αβγ ∑∏∫", 150, 45);
 
       const dataURL2 = canvas2.toDataURL();
-      const hash2 = await this.hashString(dataURL2);
+      const hash2 = await sha256Hex(dataURL2);
       images.push({
         name: "이모지 & 유니코드",
         description: "이모지 렌더링, 다국어 폰트 지원 테스트",
@@ -408,7 +372,7 @@ export class FingerprintCollector {
       ctx3.globalAlpha = 1.0;
 
       const dataURL3 = canvas3.toDataURL();
-      const hash3 = await this.hashString(dataURL3);
+      const hash3 = await sha256Hex(dataURL3);
       images.push({
         name: "그라데이션 & 투명도",
         description: "색상 블렌딩, 알파 채널 처리 테스트",
@@ -418,9 +382,9 @@ export class FingerprintCollector {
     }
 
     // 통합 해시 생성
-    const combinedHash = await this.hashString(
-      images.map((i) => i.hash).join("")
-    );
+    const combinedHash = hash1
+      ? await sha256Hex(images.map((i) => i.hash).join(""))
+      : null;
 
     return {
       supported: true,
@@ -458,37 +422,7 @@ export class FingerprintCollector {
           .outputLatency,
       };
 
-      // Audio fingerprint through oscillator
-      try {
-        const oscillator = context.createOscillator();
-        const analyser = context.createAnalyser();
-        const gain = context.createGain();
-        const scriptProcessor = context.createScriptProcessor(4096, 1, 1);
-
-        gain.gain.value = 0; // Mute
-        oscillator.type = "triangle";
-        oscillator.frequency.value = 10000;
-
-        oscillator.connect(analyser);
-        analyser.connect(scriptProcessor);
-        scriptProcessor.connect(gain);
-        gain.connect(context.destination);
-
-        oscillator.start(0);
-
-        const dataArray = new Float32Array(analyser.frequencyBinCount);
-        analyser.getFloatFrequencyData(dataArray);
-
-        const sum = dataArray.reduce((a, b) => a + Math.abs(b), 0);
-        result.audioHash = sum.toFixed(6);
-
-        oscillator.stop();
-        scriptProcessor.disconnect();
-        analyser.disconnect();
-        gain.disconnect();
-      } catch {
-        result.audioHash = "unavailable";
-      }
+      Object.assign(result, await this.renderAudioFingerprint());
 
       await context.close();
 
@@ -496,6 +430,47 @@ export class FingerprintCollector {
     } catch {
       return { supported: false };
     }
+  }
+
+  /**
+   * 소리를 내지 않고 오프라인으로 파형을 렌더링해 그 차이를 해시한다.
+   * 압축기 구현이 브라우저·OS·CPU마다 조금씩 달라 표본값이 달라진다.
+   */
+  private async renderAudioFingerprint(): Promise<Category> {
+    const LENGTH = 5000;
+    const OfflineContext =
+      window.OfflineAudioContext ||
+      (window as Window & { webkitOfflineAudioContext?: typeof OfflineAudioContext })
+        .webkitOfflineAudioContext;
+    if (!OfflineContext) return { audioHash: null };
+
+    const context = new OfflineContext(1, LENGTH, 44100);
+    const oscillator = context.createOscillator();
+    oscillator.type = "triangle";
+    oscillator.frequency.value = 10000;
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -50;
+    compressor.knee.value = 40;
+    compressor.ratio.value = 12;
+    compressor.attack.value = 0;
+    compressor.release.value = 0.25;
+    oscillator.connect(compressor);
+    compressor.connect(context.destination);
+    oscillator.start(0);
+
+    // 구형 Safari는 startRendering()이 Promise를 돌려주지 않아 이벤트로 받는다
+    const buffer = await new Promise<AudioBuffer | null>((resolve) => {
+      context.oncomplete = (event) => resolve(event.renderedBuffer);
+      setTimeout(() => resolve(null), 1000);
+      void context.startRendering();
+    });
+    if (!buffer) return { audioHash: null };
+
+    const samples = buffer.getChannelData(0).slice(4500, LENGTH);
+    return {
+      audioHash: await sha256Hex(samples),
+      audioSum: samples.reduce((sum, v) => sum + Math.abs(v), 0),
+    };
   }
 
   private async collectFonts(): Promise<Record<string, unknown>> {
@@ -737,8 +712,6 @@ export class FingerprintCollector {
   }
 
   private async collectPermissions(): Promise<Record<string, unknown>> {
-    const result: Record<string, unknown> = {};
-
     const permissionsToCheck = [
       "geolocation",
       "notifications",
@@ -757,22 +730,25 @@ export class FingerprintCollector {
       "xr-spatial-tracking",
     ];
 
-    if (navigator.permissions) {
-      for (const permission of permissionsToCheck) {
-        try {
-          const status = await navigator.permissions.query({
-            name: permission as PermissionName,
-          });
-          result[permission] = status.state;
-        } catch {
-          result[permission] = "not-supported";
-        }
-      }
-    } else {
-      result.permissionsAPI = "not-supported";
+    if (!navigator.permissions) {
+      return { permissionsAPI: "not-supported" };
     }
 
-    return result;
+    const states = await Promise.all(
+      permissionsToCheck.map(async (name) => {
+        try {
+          const status = await navigator.permissions.query({
+            name,
+            // Chrome은 이 값이 없는 push 조회를 거부한다
+            ...(name === "push" && { userVisibleOnly: true }),
+          } as unknown as PermissionDescriptor);
+          return [name, status.state] as const;
+        } catch {
+          return [name, "not-supported"] as const;
+        }
+      })
+    );
+    return Object.fromEntries(states);
   }
 
   private async collectFeatures(): Promise<Record<string, unknown>> {
@@ -785,8 +761,8 @@ export class FingerprintCollector {
       notifications: "Notification" in window,
 
       // Graphics
-      webgl: !!document.createElement("canvas").getContext("webgl"),
-      webgl2: !!document.createElement("canvas").getContext("webgl2"),
+      webgl: !!this.webglContexts().gl,
+      webgl2: !!this.webglContexts().gl2,
       webgpu: "gpu" in navigator,
 
       // Media
@@ -834,9 +810,11 @@ export class FingerprintCollector {
     if (performance.timing) {
       const timing = performance.timing;
       result.navigationStart = timing.navigationStart;
-      result.domContentLoaded =
-        timing.domContentLoadedEventEnd - timing.navigationStart;
-      result.loadComplete = timing.loadEventEnd - timing.navigationStart;
+      // 아직 일어나지 않은 이벤트의 시각은 0이다
+      const elapsed = (time: number) =>
+        time > 0 ? time - timing.navigationStart : null;
+      result.domContentLoaded = elapsed(timing.domContentLoadedEventEnd);
+      result.loadComplete = elapsed(timing.loadEventEnd);
     }
 
     // Timezone
@@ -848,15 +826,7 @@ export class FingerprintCollector {
     result.dateFormat = new Intl.DateTimeFormat().format(new Date());
     result.numberFormat = new Intl.NumberFormat().format(1234567.89);
 
-    // High resolution time precision
-    const times: number[] = [];
-    for (let i = 0; i < 10; i++) {
-      const t1 = performance.now();
-      const t2 = performance.now();
-      times.push(t2 - t1);
-    }
-    result.timerPrecision =
-      Math.min(...times.filter((t) => t > 0)) || "high-precision";
+    result.timerPrecision = measureTimerPrecision();
 
     return result;
   }
@@ -943,42 +913,15 @@ export class FingerprintCollector {
   private async collectClientHints(): Promise<Record<string, unknown>> {
     const result: Record<string, unknown> = {};
 
-    // User-Agent Client Hints
-    if ("userAgentData" in navigator) {
-      const uaData = (
-        navigator as Navigator & {
-          userAgentData?: {
-            brands: Array<{ brand: string; version: string }>;
-            mobile: boolean;
-            platform: string;
-            getHighEntropyValues: (
-              hints: string[]
-            ) => Promise<Record<string, unknown>>;
-          };
-        }
-      ).userAgentData;
-
-      if (uaData) {
-        result.brands = uaData.brands;
-        result.mobile = uaData.mobile;
-        result.platform = uaData.platform;
-
-        try {
-          const hints = await uaData.getHighEntropyValues([
-            "architecture",
-            "bitness",
-            "fullVersionList",
-            "model",
-            "platformVersion",
-            "uaFullVersion",
-            "wow64",
-            "formFactor",
-          ]);
-          Object.assign(result, hints);
-        } catch {
-          result.highEntropyValues = "unavailable";
-        }
-      }
+    const uaData = getUaData();
+    if (uaData) {
+      result.brands = uaData.brands;
+      result.mobile = uaData.mobile;
+      result.platform = uaData.platform;
+      Object.assign(
+        result,
+        (await this.highEntropyHints()) ?? { highEntropyValues: "unavailable" }
+      );
     } else {
       result.userAgentData = "not-supported";
     }
@@ -1021,12 +964,21 @@ export class FingerprintCollector {
 
     return result;
   }
+}
 
-  private async hashString(str: string): Promise<string> {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(str);
-    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+/**
+ * 시계가 다음 값으로 넘어갈 때까지 돌려 가장 작은 간격(ms)을 잰다.
+ * 지문 방지 기능이 간격을 크게 늘려 두면 제한 안에 넘어가지 않으므로 null이다.
+ */
+function measureTimerPrecision(): number | null {
+  const MAX_SPINS = 50_000;
+  let smallest = Infinity;
+  for (let sample = 0; sample < 5; sample++) {
+    const start = performance.now();
+    let now = start;
+    for (let i = 0; i < MAX_SPINS && now === start; i++) now = performance.now();
+    if (now === start) return null;
+    smallest = Math.min(smallest, now - start);
   }
+  return Math.round(smallest * 1000) / 1000;
 }
