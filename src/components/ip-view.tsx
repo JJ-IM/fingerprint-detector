@@ -27,12 +27,14 @@ export function IPView({ address }: { address: string }) {
           <p className="text-muted-foreground">
             {address
               ? "조회한 IP"
-              : ip.status === "done" && ip.response.ipSource === "server"
-                ? "서버의 IP"
+              : ip.status === "done" && ip.response.ipSource === "local"
+                ? "이 컴퓨터의 IP"
                 : "내 IP"}
           </p>
           <h1 className="flex items-center gap-2 font-mono text-2xl font-bold break-all sm:text-4xl">
-            {ip.status === "done" ? ip.response.data.ip : address || <span className="pending" />}
+            {ip.status === "done"
+              ? ip.response.data.ip
+              : address || (ip.status === "error" ? "확인 불가" : <span className="pending" />)}
             {ip.status === "done" && (
               <CopyButton text={ip.response.data.ip} label="IP 주소 복사" iconOnly />
             )}
@@ -120,10 +122,10 @@ function Report({ response }: { response: IPAnalyzeSuccess }) {
 
   return (
     <div className="space-y-14">
-      {(ipSource === "server" || failed.length > 0) && (
+      {(ipSource === "local" || failed.length > 0) && (
         <div className="space-y-1 text-notice">
-          {ipSource === "server" && (
-            <p>로컬이나 사설망에서 접속해, 방문자 대신 서버의 공인 IP를 보여줍니다.</p>
+          {ipSource === "local" && (
+            <p>로컬 개발 서버에 접속해, 이 서버를 실행한 컴퓨터의 공인 IP를 보여줍니다.</p>
           )}
           {failed.length > 0 && (
             <p>{failed.join(", ")}에서 답을 받지 못해 일부 항목이 비어 있습니다.</p>

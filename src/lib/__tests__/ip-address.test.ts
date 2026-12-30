@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { getClientIP } from "../client-ip";
 import { isPublicIP, normalizeIP, validateLookupIP } from "../ip-address";
 
 describe("isPublicIP", () => {
@@ -57,17 +56,5 @@ describe("validateLookupIP", () => {
       hint: expect.stringContaining("999"),
     });
     expect(validateLookupIP("8.8.8.8")).toEqual({ valid: true, ip: "8.8.8.8" });
-  });
-});
-
-describe("getClientIP", () => {
-  it("Cloudflare 헤더, x-forwarded-for의 첫 값 순으로 읽는다", () => {
-    expect(
-      getClientIP(
-        new Headers({ "cf-connecting-ip": "1.1.1.1", "x-forwarded-for": "8.8.8.8" })
-      )
-    ).toBe("1.1.1.1");
-    expect(getClientIP(new Headers({ "x-forwarded-for": "8.8.8.8, 10.0.0.1" }))).toBe("8.8.8.8");
-    expect(getClientIP(new Headers())).toBeNull();
   });
 });

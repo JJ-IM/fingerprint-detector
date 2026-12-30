@@ -69,7 +69,7 @@ export type IPAnalyzeData = ReturnType<typeof buildAnalyzeData>;
 
 export interface IPAnalyzeSuccess {
   success: true;
-  /** query: 직접 지정한 IP, visitor: 접속자 IP, server: 로컬 접속이라 서버 IP로 대신함 */
+  /** query: 직접 지정한 IP, visitor: 접속자 IP, local: 로컬 개발 서버라 이 컴퓨터의 공인 IP */
   ipSource: SelfIP["source"] | "query";
   sources: MultiSourceIPResult["sources"];
   meta: MultiSourceIPResult["meta"];

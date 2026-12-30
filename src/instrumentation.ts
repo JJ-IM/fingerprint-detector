@@ -8,7 +8,16 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     // 외부 API가 느려도 서버 시작을 막지 않는다
     void checkApiStatus();
+    warnIfVisitorIPUnavailable();
   }
+}
+
+function warnIfVisitorIPUnavailable() {
+  const { NODE_ENV, CF_ORIGIN_SECRET, TRUST_CF_CONNECTING_IP } = process.env;
+  if (NODE_ENV !== "production" || CF_ORIGIN_SECRET || TRUST_CF_CONNECTING_IP === "true") return;
+  console.warn(
+    "방문자 IP를 확인하지 않습니다. Cloudflare 뒤에서 실행한다면 TRUST_CF_CONNECTING_IP나 CF_ORIGIN_SECRET을 설정하세요 (README의 \"방문자 IP\")."
+  );
 }
 
 async function checkApiStatus() {

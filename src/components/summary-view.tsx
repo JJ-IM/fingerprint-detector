@@ -179,9 +179,11 @@ function IPSection() {
         <div role="alert" className="space-y-3 border-b py-3">
           <p className="font-bold">{ip.error}</p>
           {ip.hint && <p className="text-sm text-muted-foreground">{ip.hint}</p>}
-          <Button variant="outline" onClick={ip.retry}>
-            다시 시도
-          </Button>
+          {ip.canRetry && (
+            <Button variant="outline" onClick={ip.retry}>
+              다시 시도
+            </Button>
+          )}
         </div>
       ) : (
         <FactList
@@ -197,9 +199,9 @@ function IPSection() {
           ]}
         />
       )}
-      {ip.status === "done" && ip.response.ipSource === "server" && (
+      {ip.status === "done" && ip.response.ipSource === "local" && (
         <p className="mt-3 text-sm text-notice">
-          로컬이나 사설망에서 접속해, 방문자 대신 서버의 공인 IP를 보여줍니다.
+          로컬 개발 서버에 접속해, 이 서버를 실행한 컴퓨터의 공인 IP를 보여줍니다.
         </p>
       )}
     </Section>
