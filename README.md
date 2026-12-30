@@ -230,6 +230,7 @@ src/
 │   ├── results-store.ts          # 화면을 옮겨도 유지되는 수집·조회 결과
 │   ├── ridge-print.ts            # 해시로 지문 무늬 그리기
 │   ├── ip-address.ts             # IP 형식·예약 대역 검사
+│   ├── client-ip.ts              # 방문자 IP 판별
 │   ├── ip-merge.ts               # 두 API 결과 병합
 │   ├── ip-analyzer.ts            # ProxyCheck.io
 │   ├── ip-api-analyzer.ts        # ip-api.com
@@ -252,11 +253,32 @@ src/
 | -------------------- | ---- | ------------ | ---------------------------------------------------------------------------------- |
 | `PROXYCHECK_API_KEY` | 권장 | -            | [ProxyCheck.io](https://proxycheck.io) API 키. 없으면 하루 조회 한도가 작음         |
 | `TZ`                 | ❌   | `Asia/Seoul` | 로그 타임존 ([목록](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)) |
+| `TRUST_CF_CONNECTING_IP` | 배포 시 하나 | - | `true`면 `CF-Connecting-IP`를 방문자 IP로 사용. [방문자 IP](#방문자-ip) 참고 |
+| `CF_ORIGIN_SECRET` | 배포 시 하나 | - | `X-Origin-Secret` 헤더가 이 값과 같을 때만 `CF-Connecting-IP`를 사용 |
 
 ```env
 PROXYCHECK_API_KEY=your-api-key-here
 TZ=Asia/Seoul
 ```
+
+### 방문자 IP
+
+접속한 사람의 IP는 Cloudflare가 붙이는 `CF-Connecting-IP`에서만 읽습니다. `X-Forwarded-For`와 `X-Real-IP`는 누구나 지어낼 수 있어 쓰지 않습니다. `CF-Connecting-IP`도 서버에 바로 접속하면 지어낼 수 있으므로, 배포 구성에 맞춰 **둘 중 하나**를 설정해야 합니다.
+
+| 배포 구성                                                                                      | 설정                           |
+| ---------------------------------------------------------------------------------------------- | ------------------------------ |
+| 앱을 Cloudflare Workers에서 실행                                                               | `TRUST_CF_CONNECTING_IP=true`  |
+| 개인 서버이고, 내 Cloudflare 영역을 거친 요청만 받음 (Tunnel, 또는 전용 인증서로 mTLS)         | `TRUST_CF_CONNECTING_IP=true`  |
+| 개인 서버이고, Cloudflare를 거치지 않고도 접속할 수 있음                                       | `CF_ORIGIN_SECRET=<긴 난수>`   |
+
+- 설정하지 않으면 방문자 IP를 "확인할 수 없음"으로 응답합니다. 서버 IP로 대신하지 않습니다. `/8.8.8.8`처럼 IP를 지정한 조회는 설정과 관계없이 됩니다.
+- `CF_ORIGIN_SECRET`을 쓰면 Cloudflare가 모든 요청에 같은 값을 `X-Origin-Secret` 헤더로 붙여야 합니다. Transform Rule이나 앞단 Worker에서 추가하고, 값이 새지 않도록 Cloudflare와 서버 사이는 HTTPS로 연결하세요. 헤더가 없거나 다르면 그 요청의 방문자 IP를 믿지 않습니다.
+- Cloudflare IP 대역만 허용하는 방화벽으로는 부족합니다. 그 대역은 모든 Cloudflare 고객이 함께 쓰기 때문입니다.
+- DNS 레코드가 "DNS 전용"(회색 구름)이면 요청이 Cloudflare를 거치지 않아 `CF-Connecting-IP`가 오지 않습니다.
+- 개인 서버 앞에 Worker를 둘 때는 같은 영역의 프록시된 호스트로 요청해야 합니다. 다른 영역으로 요청하면 방문자 IP 대신 고정 주소(`2a06:98c0:3600::103`)가 오며, 이 값은 버립니다. 프록시되지 않은 서버로 바로 요청한다면 Worker가 방문자의 `CF-Connecting-IP`를 직접 넘겨야 합니다.
+- `npm run dev`를 실행한 컴퓨터에서 접속하면 그 컴퓨터의 공인 IP를 보여주고, 그 사실을 화면과 `_meta.note`에 표시합니다.
+
+참고: [CF-Connecting-IP](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip), [방문자 IP 헤더를 믿기 위한 조건](https://developers.cloudflare.com/fundamentals/reference/http-headers/#trust-visitor-ip-headers)
 
 ---
 
