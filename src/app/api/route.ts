@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cliJson } from "@/lib/cli-response";
-import { resolveSelfIP } from "@/lib/client-ip";
+import { resolveSelfIP, UNKNOWN_VISITOR } from "@/lib/client-ip";
 import { ProxyCheckAnalyzer } from "@/lib/ip-analyzer";
 
 // curl 요청을 감지하는 함수
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 
   const self = await resolveSelfIP(request.headers);
   if (!self) {
-    return cliJson({ error: "IP 주소를 감지할 수 없습니다" }, 400);
+    return cliJson(UNKNOWN_VISITOR, 400);
   }
 
   const result = await new ProxyCheckAnalyzer().analyze(

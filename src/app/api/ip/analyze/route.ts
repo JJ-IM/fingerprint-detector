@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { resolveSelfIP, type SelfIP } from "@/lib/client-ip";
+import { resolveSelfIP, UNKNOWN_VISITOR, type SelfIP } from "@/lib/client-ip";
 import { validateLookupIP } from "@/lib/ip-address";
 import { buildAnalyzeData } from "@/lib/ip-analyze-response";
 import { logLookup } from "@/lib/ip-logger";
@@ -30,14 +30,7 @@ export async function GET(request: NextRequest) {
     } else {
       const self = await resolveSelfIP(request.headers);
       if (!self) {
-        return failure(
-          {
-            error: "IP 주소를 감지할 수 없습니다",
-            hint: "?ip=x.x.x.x 파라미터로 직접 지정해주세요",
-            code: "NO_IP",
-          },
-          400
-        );
+        return failure({ ...UNKNOWN_VISITOR, code: "NO_IP" }, 400);
       }
       ip = self.ip;
       ipSource = self.source;
